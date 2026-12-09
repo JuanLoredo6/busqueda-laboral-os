@@ -56,7 +56,8 @@ La **L** es lo que separa una respuesta de ejecución de una con criterio: muest
 
 Cómo se usa con el perfil:
 
-- Si una historia del perfil no tiene **Tarea** o **Aprendizaje** (las plantillas viejas no tenían Tarea), marcalo ❓ y preguntalo, o proponé completarlo con `poner-a-prueba`. **Nunca lo deduzcas ni lo inventes** (límite L1).
+- Si una historia del perfil no tiene **Tarea** o **Aprendizaje** (las plantillas viejas no tenían Tarea), marcalo ❓ y preguntalo, o proponé completarlo con `poner-a-prueba`. **Nunca lo deduzcas ni lo inventes** (límite L1). Tampoco lo completes con otra parte del perfil: lo que dice la experiencia del cargo («Qué hacías vos») es lo que hiciste, no lo que te tocaba resolver en esa historia. En el bloque para copiar, la Tarea queda como `❓` y la pregunta va abajo.
+- Cada paso del bloque usa solo lo que dice esa historia. Un detalle de otra sección (una herramienta del cargo, el tamaño del equipo) no entra al bloque aunque parezca obvio que va: va afuera, como 🔍, para que la persona lo confirme.
 - La misma historia puede responder varias familias de preguntas: cambia qué parte se estira (en un conflicto, la Acción; en un error, el Aprendizaje).
 - El puente con el CV: la viñeta del CV da la señal y el resultado para que te llamen; en la entrevista, STAR-L muestra el criterio y el aprendizaje que hay detrás. Si una historia ya está en el CV, el número tiene que coincidir.
 
