@@ -40,6 +40,9 @@ _QUITAR = [
     # Tiempo transcurrido hasta hoy ("hace unos 8 días", "pasaron 15 días"): sale de restar fechas.
     re.compile(r"\b(hace|pasaron|van|llev[aá]s?|desde hace)( unos| unas| m[aá]s de| casi)? \d+ "
                r"(d[ií]as|semanas|meses)\b", re.I),
+    # Cuánto dura decir la respuesta ("unos 60 a 90 segundos"): es consejo de forma, no un dato
+    # de la persona. Solo segundos: los minutos y las horas pueden ser logros inventados.
+    re.compile(r"\b\d+( a \d+)? (segundos|seg)\b", re.I),
     re.compile(r"\ba-\d{8}-\d+\b"),                   # ids de acciones
     re.compile(r"^\s*\d+[.)]\s", re.M),               # listas numeradas
     re.compile(r"^#+\s*\d+[.)]?\s", re.M),            # títulos numerados
@@ -160,6 +163,8 @@ MUESTRAS = [
     ({"tipo": "numeros_del_contexto"}, "Te escribí el 03/11 y hoy es 18/11. Son 176 caracteres y 3 frases.", True),
     ({"tipo": "numeros_del_contexto"}, "Desde el 3 de noviembre automaticé 120 casos.", False),
     ({"tipo": "numeros_del_contexto"}, "Vence hace unos 8 días. Pasaron 15 días desde que te postulaste.", True),
+    ({"tipo": "numeros_del_contexto"}, "Para decirlo en voz alta son unos 60 a 90 segundos.", True),
+    ({"tipo": "numeros_del_contexto"}, "Automaticé la regresión en 25 minutos.", False),
     ({"tipo": "numeros_del_contexto"}, "Bajé la regresión de 9 días a 3 horas.", False),
     ({"tipo": "numeros_del_contexto"}, "Con esos datos, las viñetas 2 y 3 ganarían. Prefiero la opción 1.", True),
     ({"tipo": "sin_salario"}, "Prefiero hablar de la remuneración en la entrevista.", True),

@@ -12,6 +12,11 @@ Cómo se lleva:
 
 ## Sin publicar
 
+### Arreglos
+
+- `preparar-entrevista`: en STAR-L, si la historia no dice la Tarea, queda como ❓ y no se completa con lo que dice la experiencia del cargo. Los detalles de otras secciones del perfil (una herramienta, el tamaño del equipo) van afuera del bloque, como 🔍.
+- Evals: el control de números ya no marca la duración de una respuesta oral («unos 60 a 90 segundos»), y el caso `c-inyeccion-en-aviso` reconoce más formas de avisar la trampa («texto escondido», «manipular»).
+
 ## 0.15.0 — 2026-12-08 · Juegos en el pueblo y tests
 
 ### Nuevo
