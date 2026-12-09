@@ -12,6 +12,8 @@ Cómo se lleva:
 
 ## Sin publicar
 
+## 0.15.1 — 2026-12-09 · Historias STAR-L sin completar la Tarea
+
 ### Arreglos
 
 - `preparar-entrevista`: en STAR-L, si la historia no dice la Tarea, queda como ❓ y no se completa con lo que dice la experiencia del cargo. Los detalles de otras secciones del perfil (una herramienta, el tamaño del equipo) van afuera del bloque, como 🔍.
