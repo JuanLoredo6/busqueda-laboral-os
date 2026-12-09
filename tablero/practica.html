@@ -141,6 +141,7 @@ textarea.respuesta { width: 100%; min-height: 110px; margin-top: 10px; padding: 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="comun.js"></script>
 <script>
 (function () {
   "use strict";
@@ -171,11 +172,8 @@ textarea.respuesta { width: 100%; min-height: 110px; margin-top: 10px; padding: 
   }
 
   // ---------- utilidades ----------
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
+  // esc, aFecha y esEntrevista viven en comun.js (las comparte con el kanban y el pueblo)
+  var esc = COMUN.esc, aFecha = COMUN.aFecha, esEntrevista = COMUN.esEntrevista;
   function leer(clave, def) {
     try { var v = localStorage.getItem(clave); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
   }
@@ -193,11 +191,6 @@ textarea.respuesta { width: 100%; min-height: 110px; margin-top: 10px; padding: 
   function mmss(seg) {
     seg = Math.max(0, Math.round(seg || 0));
     return Math.floor(seg / 60) + ":" + String(seg % 60).padStart(2, "0");
-  }
-  function aFecha(iso) {
-    if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return null;
-    var p = iso.slice(0, 10).split("-");
-    return new Date(+p[0], +p[1] - 1, +p[2]);
   }
   function claseP(n) { return n == null ? "" : n >= 75 ? "alto" : n >= 50 ? "medio" : "bajo"; }
   // Acepta los dos formatos de pregunta: el de la plantilla (texto, tipo, evalua…) y el de las
@@ -262,11 +255,7 @@ textarea.respuesta { width: 100%; min-height: 110px; margin-top: 10px; padding: 
     }, function () {});
   }
   // ---------- entrevistas del tablero que todavía no tienen práctica ----------
-  // Mismo criterio que el tablero: el pedido empieza con /preparar-entrevista o el texto con
-  // «Preparar la entrevista» / «Preparar la charla».
-  function esEntrevista(a) {
-    return /^\/preparar-entrevista\b/.test((a.pedido || "").trim()) || /^prepar\w*\s+(la\s+)?(entrevista|charla)/i.test(a.texto || "");
-  }
+  // Qué es una acción de entrevista lo decide COMUN.esEntrevista: el mismo criterio que el tablero.
   function leerTablero() {
     return new Promise(function (ok) {
       var s = document.createElement("script");

@@ -12,6 +12,37 @@ Cómo se lleva:
 
 ## Sin publicar
 
+## 0.15.0 — 2026-12-08 · Juegos en el pueblo y tests
+
+### Nuevo
+
+- Tablero retro, **temas del pueblo**: el cuadro de la planta baja de tu casa elige el tema (según la fecha, sin tema, fiestas, carnaval o primavera), la nieve, las estaciones y el hemisferio. En las fiestas (del 8 de diciembre al 6 de enero) hay arbolito en la plaza, lucecitas en los techos, pan dulce en tu casa y fuegos artificiales en Año Nuevo; la nieve es opcional (Navidad con calor por defecto). En carnaval, banderines y papelitos. Los árboles y el pasto cambian con la estación según el hemisferio, con hojas en otoño y pétalos en primavera.
+- Tablero retro, **mascota**: un perro o un gato (o ninguno, desde la cucha de tu casa) que te sigue a todos lados. Ladra en el buzón cuando hay novedades «Para revisar», festeja cada tarea hecha, trae el diario cuando llega el correo y duerme la siesta si te quedás quieto.
+- Tablero retro, **más músicas**: el radiograbador suma cinco estilos que se componen solos (tranquila, aventura chiptune, milonga, bossa nova y villancico). En automático suena el villancico durante las fiestas.
+- Tablero retro, **lago de las preguntas**: al lado de la universidad, con muelle. Pescás una pregunta al azar de tus prácticas de entrevista y podés abrir la práctica desde ahí.
+- Tablero retro, **colectivo del correo**: cuando una sincronización trae novedades mientras el pueblo está abierto, llega el colectivo a la parada de la plaza y avisa cuántas esperan en el buzón.
+- Tablero retro, **álbum de figuritas** en tu cuarto: doce figuritas, una por cada primera vez (primera postulación, primer envío, primer follow-up, primera puerta cerrada…). Premian moverse, no los resultados. Las nuevas se avisan una vez.
+- Tablero retro, **fiesta por una oferta aceptada**: banderines y fuegos artificiales sobre la plaza durante un mes.
+- Tablero retro, **foto del pueblo** (tecla F o desde Enter): descarga un PNG del pueblo sin nombres de empresas ni el tuyo, para compartir si querés.
+- Placard: **«Tu club»**, una camiseta con los dos colores que elijas.
+- **Tests** (`tests/`, con unittest de la biblioteca estándar) de `tablero/validar.py` y `tablero/servidor.py`: los cambios que escribe en `postulaciones.json`, las preferencias y las defensas de Host y Origin. Corren gratis en GitHub en cada pull request que toca `tablero/` (`.github/workflows/tests.yml`, en Linux y Windows).
+- Evals: caso de disparo `d-ficha-empresa` (armar la ficha de la empresa carga `analizar-oferta`).
+
+### Cambios
+
+- Los evals con modelo corren en GitHub también con `CLAUDE_CODE_OAUTH_TOKEN`, el token de tu suscripción Pro o Max (`claude setup-token`), sin comprar créditos de la API. Paso a paso en `evals/README.md`.
+- `tablero/comun.js`: lo que compartían copiado el kanban, el tablero retro y la práctica (escapar texto, fechas, el orden de las tareas y qué es una entrevista) vive en un solo archivo, que cada página carga antes de su script. `tests/test_comun.py` falla si una página lo vuelve a copiar y prueba el orden con node, si está instalado.
+- El tablero retro vuelve a leer los datos cada 10 segundos, como el kanban: lo que Claude cambia aparece solo.
+- El tablero retro respeta «reducir movimiento» del sistema: sin nieve ni papelitos que se muevan.
+- `CLAUDE.md` deja en tres líneas lo que Claude necesita del tablero retro; el detalle pasa a `tablero/RETRO.md`.
+- `analizar-oferta`: la descripción dice que arma la ficha de la empresa, así «armá la ficha de la empresa» carga el skill.
+- README (español, inglés y portugués): el tablero retro es para computadora; en tablet o celular, el kanban.
+- `tablero/preferencias-retro.json` suma claves opcionales (tema, nieve, estaciones, hemisferio, estilo de música, mascota y los colores de tu club). Los archivos de antes siguen sirviendo tal cual.
+
+### Arreglos
+
+- El tablero retro ordenaba las prioridades distinto que el kanban (primero la prioridad, después la fecha). Ahora los dos ponen arriba lo vencido y lo de hoy y, a igual fecha, la prioridad más alta. El «!» de cada casa sigue tomando el color de su tarea de prioridad más alta.
+
 ## 0.14.0 — 2026-11-26 · El placard del tablero retro
 
 ### Nuevo

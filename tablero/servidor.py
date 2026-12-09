@@ -346,7 +346,14 @@ FOTOS = {"foto.jpg": "image/jpeg", "foto.jpeg": "image/jpeg", "foto.png": "image
 MAX_FOTO = 8 * 1024 * 1024
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 FIGURAS = {"varon", "mujer", "neutro"}
-ROPAS = {"boca", "verde", "roja", "celeste", "violeta", "blanca", "traje", "festejo"}
+ROPAS = {"boca", "club", "verde", "roja", "celeste", "violeta", "blanca", "traje", "festejo"}
+# Opciones de la casa del tablero retro: tema del pueblo, estaciones, música y mascota.
+OPCIONES_RETRO = {
+    "tema": ("auto", "ninguno", "fiestas", "carnaval", "primavera"),
+    "hemisferio": ("sur", "norte"),
+    "estiloMusica": ("auto", "tranquila", "aventura", "milonga", "bossa", "villancico"),
+    "mascota": ("perro", "gato", "ninguna"),
+}
 RUTA_PREFERENCIAS = ("tablero", "preferencias-retro.json")
 
 
@@ -383,8 +390,11 @@ def limpiar_preferencias(p):
         out["dia"] = p["dia"]
     if p.get("velocidad") in (1, 2):
         out["velocidad"] = p["velocidad"]
-    for clave in ("musica", "efectos", "minimapa"):
+    for clave in ("musica", "efectos", "minimapa", "nieve", "estaciones"):
         if isinstance(p.get(clave), bool):
+            out[clave] = p[clave]
+    for clave, valores in OPCIONES_RETRO.items():
+        if p.get(clave) in valores:
             out[clave] = p[clave]
     a = p.get("avatar")
     if isinstance(a, dict) and (a.get("figura") in FIGURAS or a.get("figura") == "foto"):
@@ -395,6 +405,11 @@ def limpiar_preferencias(p):
             "piel": a.get("piel") if HEX.match(str(a.get("piel", ""))) else "#f2c79a",
             "pelo": a.get("pelo") if HEX.match(str(a.get("pelo", ""))) else "#4a2f22",
         }
+        club = a.get("club")
+        if isinstance(club, dict):  # los colores de tu club: camiseta (J) y detalle (Y)
+            colores = {k: club[k] for k in ("J", "Y") if HEX.match(str(club.get(k, "")))}
+            if colores:
+                out["avatar"]["club"] = colores
     g = p.get("ganadas")
     if isinstance(g, list):
         out["ganadas"] = sorted({x for x in g if x in ("traje", "festejo")})
@@ -667,7 +682,7 @@ class Manejador(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(cuerpo)
             return
-        if nombre not in {"tablero.html", "tablero-retro.html", "practica.html", "ejemplo.js"}:
+        if nombre not in {"tablero.html", "tablero-retro.html", "practica.html", "comun.js", "ejemplo.js"}:
             self.send_error(404)
             return
         super().do_GET()

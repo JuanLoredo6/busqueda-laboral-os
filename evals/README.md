@@ -16,7 +16,7 @@ Los casos están en `casos.json` y los controles en `controles.py`.
 
 ## Cómo se corre
 
-Hace falta la CLI de Claude Code con sesión iniciada (`claude` y después `/login`) o la variable `ANTHROPIC_API_KEY`. Si `claude` no está en el PATH, poné su ruta en `CLAUDE_BIN`.
+Hace falta la CLI de Claude Code con sesión iniciada (`claude` y después `/login`), la variable `CLAUDE_CODE_OAUTH_TOKEN` (el token de tu suscripción, ver abajo) o la variable `ANTHROPIC_API_KEY`. Si `claude` no está en el PATH, poné su ruta en `CLAUDE_BIN`.
 
 ```bash
 python evals/correr.py --autotest
@@ -42,7 +42,17 @@ El detalle de cada corrida queda en `resultados/<fecha-hora>.json`: qué cargó 
 
 - **Después de cambiar la descripción de un skill:** `--solo disparo`. Si un pedido carga otro skill, a alguna de las dos descripciones le falta una frase más clara.
 - **Después de cambiar las instrucciones de un skill o `CLAUDE.md`:** `--solo comportamiento`.
-- **En GitHub:** `.github/workflows/evals.yml` corre el autotest en cada pull request que toca skills, `CLAUDE.md`, plantillas o evals. Si el repo tiene el secreto `ANTHROPIC_API_KEY`, también corre los casos con modelo.
+- **En GitHub:** `.github/workflows/evals.yml` corre el autotest en cada pull request que toca skills, `CLAUDE.md`, plantillas o evals. Si el repo tiene el secreto `CLAUDE_CODE_OAUTH_TOKEN` (o `ANTHROPIC_API_KEY`), también corre los casos con modelo.
+
+### Los casos con modelo en GitHub, con tu plan Pro o Max
+
+No hace falta comprar créditos de la API: alcanza con el token de tu suscripción. Los evals gastan del mismo límite de uso que tu plan, como si los corrieras vos.
+
+1. En una terminal, con Claude Code instalado: `claude setup-token`. Te abre el navegador para autorizar y te muestra un token largo. No lo pegues en ningún chat ni archivo.
+2. En GitHub: el repo → **Settings → Secrets and variables → Actions → New repository secret**. Nombre: `CLAUDE_CODE_OAUTH_TOKEN`. Valor: el token.
+3. Listo: el próximo pull request que toque skills, `CLAUDE.md`, plantillas o evals corre los casos.
+
+Si querés cortar el acceso, revocá el token desde la configuración de tu cuenta de Claude y borrá el secreto.
 
 Un caso que falla una vez puede ser ruido del modelo. Si falla dos veces seguidas, hay algo para arreglar.
 

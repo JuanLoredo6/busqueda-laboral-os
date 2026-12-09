@@ -65,6 +65,7 @@
 <div id="aviso" class="caja"></div>
 <div id="fundido"></div>
 
+<script src="comun.js"></script>
 <script>
 (function () {
   "use strict";
@@ -87,7 +88,7 @@
   var MUDABLES = ["por-enviar", "esperando", "conversacion"];
   var RESULTADOS = { "descartada": "Descartada", "descartada-por-mi": "Descartada por mí", "retirada": "Me retiré",
     "sin-respuesta": "Sin respuesta", "oferta-aceptada": "Oferta aceptada", "oferta-rechazada": "Oferta rechazada" };
-  var PRIORIDAD = { alta: 0, media: 1, baja: 2 };
+  var PRIORIDAD = COMUN.PRIORIDAD;
   var COLOR_PRIORIDAD = { alta: "#d8302a", media: "#e0a000", baja: "#5a7ab0" };
   var DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
   var DIAS_LARGOS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -101,16 +102,30 @@
     pared: "#f4eadc", borde: "#4a3a32", puerta: "#8a5a32", vidrio: "#9fd4f4", luz: "#ffd860",
     piso: "#c88c50", piso2: "#a8703c", piso3: "#d89c60"
   };
+  // Cómo cambian el pasto y los árboles con cada estación. Se aplica al armar el pueblo.
+  var C_BASE = Object.assign({}, C);
+  var PALETA_ESTACION = {
+    verano: { pasto: "#94d47a", arbol2: "#3f9a48", arbol3: "#74c460" },
+    otono: { pasto: "#b8c878", mata: "#8a8a40", arbol1: "#9a4a1e", arbol2: "#d0702a", arbol3: "#e8b040" },
+    invierno: { pasto: "#a4c094", mata: "#6a8a64", arbol1: "#2a4a3a", arbol2: "#3a5e48", arbol3: "#5a7a64" },
+    primavera: { pasto: "#8fd07c", arbol2: "#4a9a4a", arbol3: "#f0a0c0" }
+  };
 
   // ---------- configuración ----------
   // Queda en este navegador y, con el servidor, también en tablero/preferencias-retro.json de la carpeta de datos:
   // así el personaje y lo demás sobreviven a otro navegador o a borrar sus datos. La posición queda solo en el navegador.
   var CLAVE_CONFIG = "tablero-retro-config";
-  var config = { dia: "auto", velocidad: 1, musica: true, efectos: true, minimapa: false, pos: null, avatar: null, ganadas: [] };
-  var CLAVES_ARCHIVO = ["dia", "velocidad", "musica", "efectos", "minimapa", "avatar", "ganadas"];
+  var config = { dia: "auto", velocidad: 1, musica: true, efectos: true, minimapa: false, pos: null, avatar: null, ganadas: [],
+    tema: "auto", nieve: false, estaciones: true, hemisferio: "sur", estiloMusica: "auto", mascota: "perro", figuritas: null };
+  var CLAVES_ARCHIVO = ["dia", "velocidad", "musica", "efectos", "minimapa", "avatar", "ganadas",
+    "tema", "nieve", "estaciones", "hemisferio", "estiloMusica", "mascota"];
+  var VALORES = { tema: ["auto", "ninguno", "fiestas", "carnaval", "primavera"], hemisferio: ["sur", "norte"],
+    estiloMusica: ["auto", "tranquila", "aventura", "milonga", "bossa", "villancico"], mascota: ["perro", "gato", "ninguna"] };
   function normalizarConfig() {
     config.velocidad = +config.velocidad >= 2 ? 2 : 1; // dos opciones: caminando (1) o en bicicleta (2)
     if (!Array.isArray(config.ganadas)) config.ganadas = [];
+    Object.keys(VALORES).forEach(function (k) { if (VALORES[k].indexOf(config[k]) < 0) config[k] = VALORES[k][0]; });
+    config.nieve = config.nieve === true; config.estaciones = config.estaciones !== false;
   }
   function leerConfig() {
     try { Object.assign(config, JSON.parse(localStorage.getItem(CLAVE_CONFIG) || "{}")); } catch (e) {}
@@ -150,19 +165,14 @@
   }
 
   // ---------- utilidades ----------
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
-  function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
-  function hoyISO() { return iso(new Date()); }
+  // esc, iso, hoyISO, aFecha, ordenarAcciones y esEntrevista viven en comun.js (las comparte con el kanban y la práctica)
+  var esc = COMUN.esc, iso = COMUN.iso, hoyISO = COMUN.hoyISO, aFecha = COMUN.aFecha;
+  var ordenarAcciones = COMUN.ordenarAcciones, esEntrevista = COMUN.esEntrevista;
   function haceDias(n) { var d = new Date(); d.setDate(d.getDate() - n); return iso(d); }
-  function fechaCorta(f) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || "");
-    if (!m) return f || "";
-    var d = new Date(+m[1], +m[2] - 1, +m[3]);
-    return DIAS[d.getDay()] + " " + m[3] + "/" + m[2];
+  function fechaCorta(f) { // el pueblo muestra «lun 07/12»; el kanban, «lun 7»
+    var d = aFecha(f);
+    if (!d) return f || "";
+    return DIAS[d.getDay()] + " " + String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
   }
   function azar(semilla) { // mulberry32: el pueblo se ve igual cada vez que se abre
     return function () {
@@ -172,18 +182,35 @@
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
   }
-  function ordenarAcciones(lista) {
-    return lista.sort(function (a, b) {
-      var pa = PRIORIDAD[a.prioridad] != null ? PRIORIDAD[a.prioridad] : 1, pb = PRIORIDAD[b.prioridad] != null ? PRIORIDAD[b.prioridad] : 1;
-      return pa - pb || String(a.fecha || "9999").localeCompare(String(b.fecha || "9999"));
-    });
-  }
   function momentoDelDia() {
     if (config.dia === "dia") return "dia";
     if (config.dia === "noche") return "noche";
     var h = new Date().getHours();
     return h < 7 || h >= 20 ? "noche" : h >= 18 ? "atardecer" : "dia";
   }
+  // ---------- temas y estaciones ----------
+  // El tema sigue la fecha («auto») o lo que elijas en el cuadro de tu casa. Las fiestas van del 8 de diciembre
+  // (el día que se arma el arbolito) al 6 de enero; el carnaval, febrero; la primavera, su primer mes según el hemisferio.
+  function mesDia(d) { return (d.getMonth() + 1) * 100 + d.getDate(); }
+  function temaActivo() {
+    if (config.tema !== "auto") return config.tema === "ninguno" ? null : config.tema;
+    var md2 = mesDia(new Date());
+    if (md2 >= 1208 || md2 <= 106) return "fiestas";
+    if (md2 >= 201 && md2 <= 304) return "carnaval";
+    if (config.hemisferio === "sur" ? md2 >= 921 && md2 <= 1021 : md2 >= 320 && md2 <= 420) return "primavera";
+    return null;
+  }
+  function esAnoNuevo() { var md2 = mesDia(new Date()); return md2 === 1231 || md2 === 101; }
+  function estacion() {
+    if (!config.estaciones) return null;
+    var m = new Date().getMonth(); // 0 = enero
+    var sur = ["verano", "verano", "otono", "otono", "otono", "invierno", "invierno", "invierno", "primavera", "primavera", "primavera", "verano"];
+    var opuesta = { verano: "invierno", invierno: "verano", otono: "primavera", primavera: "otono" };
+    return config.hemisferio === "sur" ? sur[m] : opuesta[sur[m]];
+  }
+  var NOMBRE_ESTACION = { verano: "verano", otono: "otoño", invierno: "invierno", primavera: "primavera" };
+  var NOMBRE_TEMA = { fiestas: "Fiestas", carnaval: "Carnaval", primavera: "Primavera" };
+  var quieto = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches; // sin nieve ni papelitos que se muevan
 
   // Markdown mínimo para mostrar rol.md y empresa.md dentro de las casas.
   function md(texto) {
@@ -240,15 +267,16 @@
   }
 
   // ---------- datos ----------
-  function cargarDatos(listo) {
+  function cargarDatos(listo, silencioso) {
     var s = document.createElement("script");
     s.src = (modoEjemplo ? "ejemplo.js" : "datos.js") + "?t=" + Date.now();
     s.onload = function () {
+      s.remove();
       var d = modoEjemplo ? (typeof window.DATOS_EJEMPLO === "function" ? window.DATOS_EJEMPLO() : window.DATOS_EJEMPLO) : window.DATOS_TABLERO;
-      if (!d) return fallar();
+      if (!d) return silencioso ? null : fallar();
       listo(d);
     };
-    s.onerror = fallar;
+    s.onerror = function () { s.remove(); if (!silencioso) fallar(); };
     document.head.appendChild(s);
   }
   function fallar() {
@@ -267,7 +295,8 @@
       practicaDe = {};
       practicas.forEach(function (p) { if (p.postulacion) practicaDe[p.postulacion] = p.carpeta; });
       revisarRopaGanada();
-    }, function () {});
+      revisarFiguritas();
+    }, function () { revisarFiguritas(); });
   }
   var detalles = {};
   function cargarDetalles(id, listo) {
@@ -322,8 +351,8 @@
       if (a.postulacion && ids[a.postulacion]) (pendientes[a.postulacion] = pendientes[a.postulacion] || []).push(a);
       else generales.push(a);
     });
-    Object.keys(pendientes).forEach(function (k) { ordenarAcciones(pendientes[k]); });
-    ordenarAcciones(generales);
+    Object.keys(pendientes).forEach(function (k) { pendientes[k] = ordenarAcciones(pendientes[k]); });
+    generales = ordenarAcciones(generales);
 
     function alturaZona(n, ancho) { return 2 + Math.max(1, Math.ceil(n / porFila(ancho))) * 4; }
 
@@ -371,6 +400,14 @@
     bloque(18, 6, 3, 2, "mudanza", plaza.mudanza); poner(21, 7, "mudanza", plaza.mudanza);
     plaza.faroles.forEach(function (f) { poner(f[0], f[1], "farol"); });
     plaza.bancos.forEach(function (b) { bloque(b[0], b[1], 2, 1, "banco"); });
+    var tema = temaActivo();
+    if (tema === "fiestas") { plaza.arbolito = { x: 22, y: 3 }; bloque(22, 3, 1, 2, "arbolito", plaza.arbolito); }
+    // la parada del colectivo que trae el correo, al lado de la calle
+    var parada = { x: 10, y: calle - 1 };
+    poner(parada.x, parada.y, "parada", parada);
+    // el lago de las preguntas, entre la universidad y la calle
+    var lago = { x: 29, y: 8, w: 7, h: 2 };
+    for (var lj = lago.y; lj < lago.y + lago.h; lj++) for (var li = lago.x; li < lago.x + lago.w; li++) { suelo[lj][li] = "agua"; poner(li, lj, "lago", lago); }
 
     // ---- la universidad, el faro y tu casa ----
     for (var ci = 26; ci < ANCHO - 1; ci++) suelo[7][ci] = "camino";
@@ -410,7 +447,8 @@
     for (var bj = 0; bj < alto; bj++) { poner(0, bj, "arbol"); poner(ANCHO - 1, bj, "arbol"); }
 
     return { tipo: "pueblo", ancho: ANCHO, alto: alto, suelo: suelo, solido: solido, cosa: cosa, casas: casas, zonas: zonas,
-      plaza: plaza, universidad: universidad, faro: faro, miCasa: miCasa, inicio: { x: 20, y: calle } };
+      plaza: plaza, universidad: universidad, faro: faro, miCasa: miCasa, inicio: { x: 20, y: calle }, calle: calle,
+      parada: parada, lago: lago, tema: tema, estacion: estacion(), fiesta: hayFiesta(datos) };
   }
 
   // ---------- dibujo ----------
@@ -425,7 +463,7 @@
         rect(g, ox, oy, 1, 2, oscuro); rect(g, ox + 2, oy, 1, 2, oscuro); rect(g, ox + 1, oy + 1, 1, 2, oscuro);
       }
     }
-    if (!gris && r() < 0.06) {
+    if (!gris && r() < florFactor) {
       var fx = x + 4 + Math.floor(r() * 8), fy = y + 4 + Math.floor(r() * 8), col = r() < 0.5 ? "#f8f0f0" : "#f07888";
       rect(g, fx - 1, fy, 3, 1, col); rect(g, fx, fy - 1, 1, 3, col); rect(g, fx, fy, 1, 1, "#f8d040");
     }
@@ -499,6 +537,31 @@
   function dibujarBanco(g, x, y) {
     rect(g, x + 1, y + 3, 30, 3, C.madera2); rect(g, x + 1, y + 7, 30, 4, C.madera); rect(g, x + 1, y + 10, 30, 1, C.madera2);
     rect(g, x + 3, y + 11, 2, 4, "#3a3a4a"); rect(g, x + 27, y + 11, 2, 4, "#3a3a4a");
+  }
+  function dibujarParada(g, x, y) {
+    rect(g, x + 7, y + 4, 2, 12, "#3a3a4a");
+    rect(g, x + 2, y, 12, 8, C.borde); rect(g, x + 3, y + 1, 10, 6, "#3e6fb0");
+    rect(g, x + 5, y + 3, 6, 1, "#fbfaf2"); rect(g, x + 5, y + 5, 4, 1, "#f8d040");
+  }
+  function dibujarMuelle(g, lago) { // un muellecito de madera para pescar
+    var x = (lago.x + lago.w - 2) * T, y = lago.y * T;
+    rect(g, x + 2, y - 2, 12, T + 2, C.madera); for (var k = 0; k < 4; k++) rect(g, x + 2, y + k * 4 + 1, 12, 1, C.madera2);
+    rect(g, x + 2, y + T - 1, 2, 4, C.madera2); rect(g, x + 12, y + T - 1, 2, 4, C.madera2);
+  }
+  function dibujarArbolito(g, x, y) { // arbolito de Navidad, dos baldosas de alto
+    rect(g, x + 6, y + 27, 4, 5, C.tronco);
+    [[7, 2, 2], [5, 6, 6], [4, 10, 8], [3, 15, 10], [2, 20, 12], [1, 24, 14]].forEach(function (f) { rect(g, x + f[0], y + f[1], f[2], 5, "#2e7a3a"); });
+    rect(g, x + 7, y, 2, 3, "#f8d040"); rect(g, x + 6, y + 1, 4, 1, "#f8d040");
+    [[6, 8, "#d8302a"], [9, 12, "#3e6fb0"], [5, 17, "#f8d040"], [10, 21, "#d8302a"], [4, 25, "#f8d040"], [8, 25, "#3e6fb0"]].forEach(function (b) { rect(g, x + b[0], y + b[1], 2, 2, b[2]); });
+    rect(g, x + 1, y + 28, 5, 4, "#d8302a"); rect(g, x + 3, y + 28, 1, 4, "#f8d040"); rect(g, x + 11, y + 29, 4, 3, "#3e6fb0");
+  }
+  function dibujarBanderines(g, pz) { // una guirnalda de banderines cruzando la plaza
+    var x0 = (pz.x + 1) * T, x1 = (pz.x + pz.w - 1) * T, y = pz.y * T + 2, colores = ["#d8302a", "#f8d040", "#3e6fb0", "#3e9f4a", "#e07a2a", "#8a5ad0"];
+    rect(g, x0, y, x1 - x0, 1, "#4a3a32");
+    for (var x = x0 + 4, k = 0; x < x1 - 6; x += 10, k++) {
+      var c = colores[k % colores.length];
+      rect(g, x, y + 1, 7, 2, c); rect(g, x + 1, y + 3, 5, 2, c); rect(g, x + 2, y + 5, 3, 1, c); rect(g, x + 3, y + 6, 1, 1, c);
+    }
   }
   function dibujarCasaSimple(g, x, y, techo, opciones) {
     var o = opciones || {}, gris = o.gris;
@@ -582,16 +645,27 @@
     rect(g, x + 21, y + 36, 6, 6, C.borde); rect(g, x + 22, y + 37, 4, 4, C.vidrio);
   }
 
+  var florFactor = 0.06;
+  function dibujarAgua(g, x, y, i, j, m) {
+    rect(g, x, y, T, T, C.agua);
+    if ((i + j) % 3 === 0) { rect(g, x + 3, y + 5, 5, 1, C.agua2); rect(g, x + 9, y + 11, 4, 1, C.agua2); }
+    if (j > 0 && m.suelo[j - 1][i] !== "agua") rect(g, x, y, T, 2, "#7a9a5a");
+    if (i > 0 && m.suelo[j][i - 1] !== "agua") rect(g, x, y, 2, T, "#7a9a5a");
+    if (i < m.ancho - 1 && m.suelo[j][i + 1] !== "agua") rect(g, x + T - 2, y, 2, T, "#7a9a5a");
+  }
   function dibujarCapa(m) {
     var cv = document.createElement("canvas");
     cv.width = m.ancho * T; cv.height = m.alto * T;
     var g = cv.getContext("2d");
     var r = azar(1987);
+    Object.assign(C, C_BASE, m.tipo === "pueblo" ? PALETA_ESTACION[m.estacion] || {} : {});
+    florFactor = m.tipo === "pueblo" && (m.estacion === "primavera" || m.tema === "primavera") ? 0.2 : 0.06;
     for (var j = 0; j < m.alto; j++) for (var i = 0; i < m.ancho; i++) {
       var x = i * T, y = j * T, s = m.suelo[j][i];
       if (s === "camino") dibujarCamino(g, x, y, r, i, j, m);
       else if (s === "piedra") dibujarPiedra(g, x, y);
       else if (s === "pasto" || s === "pastoGris") dibujarPasto(g, x, y, r, s === "pastoGris");
+      else if (s === "agua") dibujarAgua(g, x, y, i, j, m);
     }
     if (m.tipo === "casa") { dibujarInterior(g, m); return cv; }
     if (m.tipo === "hogar") { dibujarHogar(g, m); return cv; }
@@ -614,6 +688,10 @@
     dibujarFaro(g, m.faro);
     dibujarHogarFuera(g, m.miCasa);
     m.casas.forEach(function (c2) { dibujarCasa(g, c2); });
+    dibujarParada(g, m.parada.x * T, m.parada.y * T);
+    dibujarMuelle(g, m.lago);
+    if (pz.arbolito) dibujarArbolito(g, pz.arbolito.x * T, pz.arbolito.y * T);
+    if (m.tema === "carnaval" || m.fiesta) dibujarBanderines(g, pz);
     return cv;
   }
 
@@ -637,7 +715,7 @@
     cv.width = m.ancho; cv.height = m.alto;
     var g = cv.getContext("2d");
     var COL = { universidad: "#8a5ad0", faro: "#fbfaf2", hogar: "#4aa86a", fuente: C.agua, arbol: C.arbol1,
-      cerca: C.madera, tablon: C.madera, buzon: "#d03a30", calendario: "#fbfaf2", mudanza: "#e07a2a", farol: "#3a3a4a", banco: C.madera, cartel: C.madera };
+      cerca: C.madera, tablon: C.madera, buzon: "#d03a30", calendario: "#fbfaf2", mudanza: "#e07a2a", farol: "#3a3a4a", banco: C.madera, cartel: C.madera, lago: C.agua, parada: "#3e6fb0", arbolito: "#2e7a3a" };
     var SUELO = { camino: C.camino2, piedra: C.piedra2, pastoGris: C.pastoGris2, pasto: "#7cc06c" };
     for (var j = 0; j < m.alto; j++) for (var i = 0; i < m.ancho; i++) {
       var c = m.cosa[j][i];
@@ -682,9 +760,12 @@
       poner(1, 6, "sillon"); poner(1, 7, "sillon");
       poner(5, 6, "opcion", "efectos"); poner(6, 6, "opcion", "efectos"); // mesa ratona con el timbre
       poner(9, 6, "opcion", "minimapa");                               // globo terráqueo
+      poner(4, 2, "opcion", "tema"); poner(5, 2, "opcion", "tema");    // el cuadro del pueblo: temas y estaciones
+      poner(3, 8, "opcion", "mascota");                                // la cucha
       poner(11, 8, "planta");
       pasar(10, 3, "subir"); pasar(11, 3, "subir");
-      etiquetas = [["Casco", 2.5, 3], ["Radio", 8, 3], ["Lámpara", 1.5, 5], ["Timbre", 6, 7.05], ["Globo", 9.5, 7.05], ["Escalera", 11, 2.1]];
+      etiquetas = [["Casco", 2.5, 3], ["Cuadro", 5, 3], ["Radio", 8, 3], ["Lámpara", 1.5, 5], ["Timbre", 6, 7.05], ["Globo", 9.5, 7.05],
+        ["Cucha", 3.5, 7.3], ["Escalera", 11, 2.1]];
     } else {
       poner(1, 3, "cama"); poner(2, 3, "cama"); poner(1, 4, "cama"); poner(2, 4, "cama");
       poner(3, 3, "mesaluz");
@@ -694,8 +775,9 @@
       poner(8, 5, "practicar"); poner(9, 5, "practicar"); poner(10, 5, "practicar");
       poner(4, 8, "tv"); poner(5, 8, "tv");
       poner(1, 8, "planta");
+      poner(1, 6, "album");
       pasar(10, 8, "bajar"); pasar(11, 8, "bajar");
-      etiquetas = [["Cama", 1.5, 5.2], ["Trofeos", 6.5, 3], ["Espejo", 9.3, 3], ["Placard", 11.2, 3], ["Escritorio · practicar", 9.5, 4.15],
+      etiquetas = [["Álbum", 1.5, 7.2], ["Cama", 1.5, 5.2], ["Trofeos", 6.5, 3], ["Espejo", 9.3, 3], ["Placard", 11.2, 3], ["Escritorio · practicar", 9.5, 4.15],
         ["TV y consola", 5, 7.2], ["Escalera", 11, 9.05]];
     }
     return { tipo: "hogar", piso: piso, ancho: IN_W, alto: IN_H, suelo: g.suelo, solido: g.solido, cosa: g.cosa, etiquetas: etiquetas,
@@ -754,6 +836,19 @@
       rect(g, 9 * T + 3, 6 * T, 10, 10, "#3e6fb0"); rect(g, 9 * T + 2, 6 * T + 2, 12, 6, "#3e6fb0");
       rect(g, 9 * T + 4, 6 * T + 2, 4, 3, "#4a9a4a"); rect(g, 9 * T + 9, 6 * T + 5, 3, 3, "#4a9a4a"); rect(g, 9 * T + 5, 6 * T + 7, 2, 2, "#4a9a4a");
       rect(g, 9 * T + 1, 6 * T + 4, 1, 4, "#c8a040"); rect(g, 9 * T + 14, 6 * T + 4, 1, 4, "#c8a040");
+      // la cucha (o la cama del gato) en el rincón
+      var kx = 3 * T, ky = 8 * T;
+      if (config.mascota === "perro") {
+        rect(g, kx + 1, ky + 4, 14, 12, C.borde); rect(g, kx + 2, ky + 5, 12, 10, "#c8743c");
+        rect(g, kx, ky + 1, 16, 5, "#8a3a22"); rect(g, kx + 2, ky - 1, 12, 3, "#8a3a22");
+        rect(g, kx + 5, ky + 8, 6, 8, "#3a2018");
+      } else {
+        rect(g, kx + 1, ky + 7, 14, 8, "#6a4a9a"); rect(g, kx + 3, ky + 9, 10, 4, config.mascota === "gato" ? "#a87ae0" : "#8a6ac0");
+      }
+      if (temaActivo() === "fiestas") { // pan dulce sobre la mesa ratona
+        rect(g, 6 * T + 2, 6 * T - 2, 10, 6, "#b8742a"); rect(g, 6 * T + 3, 6 * T - 4, 8, 2, "#c8843a");
+        rect(g, 6 * T + 4, 6 * T - 1, 1, 1, "#d8302a"); rect(g, 6 * T + 8, 6 * T, 1, 1, "#3e8f4a"); rect(g, 6 * T + 6, 6 * T - 3, 1, 1, "#f8d040");
+      }
       // escalera de dos cuadros que sube por la pared derecha
       for (var e = 0; e < 5; e++) { rect(g, 10 * T, T + e * 9, 2 * T, 9, e % 2 ? "#8a5a32" : "#a8743c"); rect(g, 10 * T, T + e * 9 + 8, 2 * T, 1, C.madera2); }
       rect(g, 10 * T - 2, T, 2, 3 * T + 4, C.madera2);
@@ -793,6 +888,9 @@
       rect(g, dx + 16, dy - 5, 16, 9, "#3a3a4a"); rect(g, dx + 17, dy - 4, 14, 7, "#5ab0e8"); rect(g, dx + 14, dy + 3, 20, 2, "#6a6a78");
       rect(g, dx + 4, dy - 1, 8, 5, "#fbfaf2"); rect(g, dx + 38, dy - 3, 4, 7, "#d8403a");
       rect(g, 9 * T + 3, 6 * T + 2, 10, 8, C.madera2); rect(g, 9 * T + 4, 6 * T + 3, 8, 6, "#8a5ad0");
+      // mesita con el álbum de figuritas
+      rect(g, T + 2, 6 * T + 6, 12, 9, C.madera); rect(g, T + 2, 6 * T + 12, 12, 1, C.madera2);
+      rect(g, T + 3, 6 * T + 1, 10, 6, "#c0302a"); rect(g, T + 7, 6 * T + 1, 1, 6, "#f8d040"); rect(g, T + 9, 6 * T + 2, 3, 2, "#fbfaf2");
       // TV de tubo sobre un mueble, con la consola y su joystick
       rect(g, 4 * T, 8 * T + 8, 2 * T, 8, C.madera2); rect(g, 4 * T + 1, 8 * T + 9, 2 * T - 2, 6, C.madera);
       rect(g, 4 * T + 4, 8 * T - 8, 24, 17, "#3a3a4a"); rect(g, 4 * T + 6, 8 * T - 6, 16, 12, "#4ab0a0"); rect(g, 4 * T + 24, 8 * T - 4, 2, 2, "#d8403a");
@@ -919,9 +1017,11 @@
     derecha: ["....PPP.PPPP....", "....KK...KKK...."] };
 
   var FIGURA_NOMBRE = { foto: "Desde tu foto", varon: "Varón", mujer: "Mujer", neutro: "Neutro" };
-  // Seis combinaciones para elegir. La primera, en honor al Club Atlético Boca Juniors.
+  // Seis combinaciones para elegir (la azul y oro, en honor al Club Atlético Boca Juniors) y «Tu club»,
+  // la camiseta con los dos colores que elijas en el placard.
   var ROPAS = [
     { id: "boca", nombre: "Azul y oro (Boca)", J: "#f2c230", Y: "#1a3a8a", P: "#1a3a8a" },
+    { id: "club", nombre: "Tu club (elegís los colores)", J: "#f4f0e6", Y: "#d8302a", P: "#2a2a34" },
     { id: "verde", nombre: "Verde y azul", J: "#3e8f6e", Y: "#f2d35a", P: "#3a4a7a" },
     { id: "roja", nombre: "Roja y jean", J: "#c8403a", Y: "#fbfaf2", P: "#4a6aa0" },
     { id: "celeste", nombre: "Celeste y gris", J: "#6ab0e0", Y: "#fbfaf2", P: "#5a5a6a" },
@@ -935,6 +1035,8 @@
     { id: "festejo", nombre: "Remera de festejo", J: "#e0b040", Y: "#fbfaf2", P: "#3a4a7a",
       gana: "cuando aceptes una oferta", aviso: "🏆 ¡Ganaste la remera de festejo! Está en el placard de tu casa." }
   ];
+  var COLORES_CLUB = [["Blanco", "#f4f0e6"], ["Rojo", "#d8302a"], ["Azul", "#1a3a8a"], ["Celeste", "#6ab0e0"], ["Amarillo", "#f2c230"],
+    ["Verde", "#2e8a4a"], ["Negro", "#2a2a34"], ["Bordó", "#8a1e2a"], ["Naranja", "#e07a2a"], ["Violeta", "#6a3a9a"], ["Gris", "#9a9aa8"]];
   var PIELES = [["Tono 1", "#f6d2b0"], ["Tono 2", "#f2c79a"], ["Tono 3", "#d8a070"], ["Tono 4", "#b07a4a"], ["Tono 5", "#7a4a2a"]];
   var PELOS = [["Negro", "#2a1e1a"], ["Castaño oscuro", "#4a2f22"], ["Castaño", "#7a4a2a"], ["Rubio", "#e0b860"], ["Pelirrojo", "#b8502a"], ["Canoso", "#b8b8c0"]];
   var HEX = /^#[0-9a-f]{6}$/i;
@@ -944,7 +1046,12 @@
     function c(v) { return ("0" + Math.round(v * f).toString(16)).slice(-2); }
     return "#" + c(r) + c(g) + c(b);
   }
-  function ropaDe(id) { return ROPAS.concat(ROPAS_GANADAS).filter(function (r) { return r.id === id; })[0] || ROPAS[0]; }
+  function ropaDe(id, av) {
+    var r = ROPAS.concat(ROPAS_GANADAS).filter(function (x) { return x.id === id; })[0] || ROPAS[0];
+    if (r.id !== "club") return r;
+    var club = (av && av.club) || {};
+    return Object.assign({}, r, { J: HEX.test(club.J || "") ? club.J : r.J, Y: HEX.test(club.Y || "") ? club.Y : r.Y });
+  }
   // Lo que Claude anotó de la foto (contexto/avatar.json), si hay.
   function avatarDeFoto() { return !modoEjemplo && perfil && perfil.avatar ? perfil.avatar : null; }
   function al(lista) { return lista[Math.floor(Math.random() * lista.length)]; }
@@ -964,12 +1071,13 @@
       piel: HEX.test(a.piel || "") ? a.piel : PIELES[1][1],
       pelo: HEX.test(a.pelo || "") ? a.pelo : PELOS[1][1]
     };
+    if (a.club && typeof a.club === "object") b.club = { J: ropaDe("club", a).J, Y: ropaDe("club", a).Y };
     if (b.figura === "foto" && !f) b.figura = "varon";
     return b;
   }
   function armarFiguras(av) {
     var f = av.figura === "foto" ? avatarDeFoto() : null;
-    var base = FIGURAS[f ? f.base : av.figura] || FIGURAS.varon, ropa = ropaDe(av.ropa);
+    var base = FIGURAS[f ? f.base : av.figura] || FIGURAS.varon, ropa = ropaDe(av.ropa, av);
     var paleta = { H: av.pelo, S: av.piel, M: oscurecer(av.piel, 0.72), K: "#222034", W: "#ffffff", J: ropa.J, Y: ropa.Y, P: ropa.P };
     var res = {};
     ["abajo", "arriba", "derecha"].forEach(function (nombre) {
@@ -992,7 +1100,7 @@
     var abiertas = {};
     (d.postulaciones || []).forEach(function (p) { if (p.columna !== "cerrada") abiertas[p.id] = true; });
     return (d.acciones || []).some(function (a) {
-      return !a.hecha && (/^\/preparar-entrevista\b/.test((a.pedido || "").trim()) || /^prepar\w*\s+(la\s+)?(entrevista|charla)/i.test(a.texto || ""));
+      return !a.hecha && esEntrevista(a);
     }) || practicas.some(function (p) { return p.postulacion && abiertas[p.postulacion]; });
   }
   function ropaDisponible(d) {
@@ -1081,7 +1189,76 @@
       bici = null; ubicar(hasta.x, hasta.y, hasta.x < pj.tx ? "izquierda" : hasta.x > pj.tx ? "derecha" : pj.mira);
     });
   }
-  function ubicar(x, y, mira) { pj.tx = pj.nx = x; pj.ty = pj.ny = y; pj.x = x * T; pj.y = y * T; pj.mueve = false; pj.avance = 0; if (mira) pj.mira = mira; }
+  function ubicar(x, y, mira) { pj.tx = pj.nx = x; pj.ty = pj.ny = y; pj.x = x * T; pj.y = y * T; pj.mueve = false; pj.avance = 0; if (mira) pj.mira = mira; ubicarMascota(); }
+  function arrancarPaso(nx, ny) {
+    pj.nx = nx; pj.ny = ny; pj.mueve = true; pj.avance = 0;
+    // la mascota va a la baldosa que dejás: siempre un paso atrás, como en los juegos de antes
+    mascota.desde = { x: mascota.tx, y: mascota.ty };
+    mascota.hacia = mascota.tx === pj.tx && mascota.ty === pj.ty ? null : { x: pj.tx, y: pj.ty };
+    if (mascota.hacia) mascota.mira = mascota.hacia.x < mascota.tx ? "izquierda" : mascota.hacia.x > mascota.tx ? "derecha" : mascota.mira;
+  }
+
+  // ---------- la mascota ----------
+  // Un perro o un gato que te sigue. Letras: B cuerpo · D oscuro · W panza · K ojos · R lengua o nariz.
+  var MASCOTAS = {
+    perro: { colores: { B: "#b07a4a", D: "#6a4428", W: "#f4e8d8", K: "#222034", R: "#d8403a" }, filas: [
+      "........DD..", ".......DBBD.", ".......BBKBK", "D......BBBBR", "DB.....BBBR.", ".BBBBBBBBB..",
+      ".BBBBBBBB...", ".BWWWWWWB...", ".B.B...B.B..", ".D.D...D.D.."], paso: ["..B.B.B.B...", "..D.D.D.D..."] },
+    gato: { colores: { B: "#e08a3a", D: "#a85a1e", W: "#fbe8d0", K: "#222034", R: "#f07888" }, filas: [
+      ".......B..B.", ".......BBBB.", ".......BKBKB", "B......BBRBB", ".B.....BBBB.", ".BBBBBBBBB..",
+      "..BDBDBDBB..", "..BWWWWWB...", "..B.B..B.B..", "..D.D..D.D.."], paso: ["...B.B.B.B..", "...D.D.D.D.."] }
+  };
+  var mascota = { tx: 0, ty: 0, desde: null, hacia: null, mira: "derecha", feliz: 0, diario: 0, ladro: false, figuras: {}, tipo: null };
+  var ultimoMovimiento = performance.now();
+  function figurasMascota() {
+    if (mascota.tipo === config.mascota) return mascota.figuras;
+    mascota.tipo = config.mascota; mascota.figuras = {};
+    var m = MASCOTAS[config.mascota];
+    if (!m) return mascota.figuras;
+    [0, 1].forEach(function (paso) {
+      var cv = document.createElement("canvas"); cv.width = 12; cv.height = 10;
+      var g = cv.getContext("2d");
+      var filas = m.filas.slice(); if (paso) { filas[8] = m.paso[0]; filas[9] = m.paso[1]; }
+      filas.forEach(function (fila, y) { fila.split("").forEach(function (ch, x) { if (m.colores[ch]) rect(g, x, y, 1, 1, m.colores[ch]); }); });
+      mascota.figuras[paso] = cv;
+    });
+    return mascota.figuras;
+  }
+  function ubicarMascota() {
+    if (!mapa) return;
+    var d = DELTA[pj.mira] || [0, 1], x = pj.tx - d[0], y = pj.ty - d[1];
+    if (!libre(x, y)) { x = pj.tx; y = pj.ty; }
+    mascota.tx = x; mascota.ty = y; mascota.desde = mascota.hacia = null;
+  }
+  function dibujarMascota(t) {
+    mascota.burbuja = null;
+    if (config.mascota === "ninguna" || pj.anim) return;
+    var fig = figurasMascota(), a = pj.mueve && mascota.hacia ? pj.avance : 0;
+    var desde = mascota.desde || { x: mascota.tx, y: mascota.ty }, hacia = mascota.hacia || desde;
+    var x = Math.round((desde.x + (hacia.x - desde.x) * a) * T - camX) + 2, y = Math.round((desde.y + (hacia.y - desde.y) * a) * T - camY) + 5;
+    var ahora = performance.now(), feliz = ahora < mascota.feliz, durmiendo = ahora - ultimoMovimiento > 25000 && !pj.ruta;
+    if (feliz) y -= Math.round(Math.abs(Math.sin(t / 90)) * 4);
+    var cuadro = fig[a > 0 && a < 0.5 ? 1 : 0];
+    if (!cuadro) return;
+    gb.fillStyle = "rgba(0,0,0,.2)"; gb.fillRect(x + 2, y + 9, 9, 2);
+    if (mascota.mira === "izquierda") { gb.save(); gb.translate(x + 12, y); gb.scale(-1, 1); gb.drawImage(cuadro, 0, 0); gb.restore(); }
+    else gb.drawImage(cuadro, x, y);
+    var frente = mascota.mira === "izquierda" ? x - 2 : x + 11;
+    if (ahora < mascota.diario) { rect(gb, frente - 1, y + 3, 5, 4, "#fbfaf2"); rect(gb, frente, y + 4, 3, 1, "#6a6a78"); }
+    if (feliz) { rect(gb, x + 4, y - 7, 2, 2, "#e8405a"); rect(gb, x + 7, y - 7, 2, 2, "#e8405a"); rect(gb, x + 4, y - 5, 5, 2, "#e8405a"); rect(gb, x + 5, y - 3, 3, 1, "#e8405a"); }
+    if (durmiendo && !feliz) mascota.burbuja = { texto: Math.floor(t / 700) % 2 ? "z Z" : "Z z", x: x + 10, y: y - 4 };
+    else if (escena === "pueblo" && hayParaRevisar()) {
+      var bz = mapa.plaza.buzon, cerca = Math.abs(bz.x - mascota.tx) + Math.abs(bz.y - mascota.ty) <= 3;
+      if (cerca) {
+        if (!mascota.ladro) { mascota.ladro = true; sonar(config.mascota === "gato" ? [880, 660] : [220, 330, 220], "square", 0.06); }
+        if (Math.floor(t / 600) % 2) mascota.burbuja = { texto: config.mascota === "gato" ? "¡Miau!" : "¡Guau!", x: x + (mascota.mira === "izquierda" ? -10 : 22), y: y + 2 };
+      } else mascota.ladro = false;
+    }
+  }
+  function hayParaRevisar() {
+    var s = (datosActuales && datosActuales.sync) || {};
+    return Array.isArray(s.porRevisar) ? s.porRevisar.length > 0 : +s.porRevisar > 0;
+  }
 
   // Chocar contra una puerta, subiendo, es entrar.
   function puerta(i, j, mira) {
@@ -1118,6 +1295,8 @@
       pj.avance += dt / paso;
       if (pj.avance >= 1) {
         pj.tx = pj.nx; pj.ty = pj.ny; pj.mueve = false; pj.avance = 0; pj.paso ^= 1;
+        if (mascota.hacia) { mascota.tx = mascota.hacia.x; mascota.ty = mascota.hacia.y; }
+        mascota.desde = mascota.hacia = null;
         guardarPosicion();
         var c = mapa.cosa[pj.ty] && mapa.cosa[pj.ty][pj.tx];
         if (c && c.tipo === "salida") { if (escena === "hogar") salirHogar(); else salir(); return; }
@@ -1129,7 +1308,7 @@
       if (pj.ruta.length) {
         var s = pj.ruta.shift(), dx = s[0] - pj.tx, dy = s[1] - pj.ty;
         pj.mira = dx > 0 ? "derecha" : dx < 0 ? "izquierda" : dy > 0 ? "abajo" : "arriba";
-        pj.nx = s[0]; pj.ny = s[1]; pj.mueve = true; pj.avance = 0;
+        arrancarPaso(s[0], s[1]);
       } else {
         var cb = pj.alLlegar; pj.ruta = null; pj.alLlegar = null;
         if (cb) cb();
@@ -1141,7 +1320,7 @@
         var d = DIRS[tecla];
         pj.mira = d[2];
         var nx = pj.tx + d[0], ny = pj.ty + d[1];
-        if (libre(nx, ny)) { pj.nx = nx; pj.ny = ny; pj.mueve = true; pj.avance = 0; }
+        if (libre(nx, ny)) arrancarPaso(nx, ny);
         else puerta(nx, ny, d[2]);
       }
     }
@@ -1287,9 +1466,91 @@
   function avisoDe(lista) {
     if (!lista.length) return null;
     var hoy = hoyISO();
-    return { color: COLOR_PRIORIDAD[lista[0].prioridad] || COLOR_PRIORIDAD.media, tenue: lista.every(function (x) { return x.fecha && x.fecha > hoy; }) };
+    // el «!» toma el color de la prioridad más alta, aunque la lista vaya por fecha
+    var mas = lista.reduce(function (m, x) { return COMUN.prioridad(x) < COMUN.prioridad(m) ? x : m; });
+    return { color: COLOR_PRIORIDAD[mas.prioridad] || COLOR_PRIORIDAD.media, tenue: lista.every(function (x) { return x.fecha && x.fecha > hoy; }) };
   }
   function esViernes() { return new Date().getDay() === 5; }
+
+  // ---------- fiestas, carnaval, estaciones: lo que se mueve ----------
+  var PARTICULAS = (function () {
+    var r = azar(2026), out = [];
+    for (var i = 0; i < 70; i++) out.push({ x: r(), y: r(), v: 0.6 + r() * 0.8, amp: 3 + r() * 10, f: 0.5 + r() * 1.5, ph: r() * 6.28, k: Math.floor(r() * 6) });
+    return out;
+  })();
+  function tipoParticulas() {
+    var tema = mapa.tema, est = mapa.estacion;
+    if (config.nieve && (tema === "fiestas" || est === "invierno")) return "nieve";
+    if (tema === "carnaval") return "papelitos";
+    if (tema === "primavera" || est === "primavera") return "petalos";
+    if (est === "otono") return "hojas";
+    return null;
+  }
+  function dibujarParticulas(t) {
+    var tipo = tipoParticulas();
+    if (!tipo || quieto) return;
+    var COLORES = { nieve: ["#ffffff"], papelitos: ["#d8302a", "#f8d040", "#3e6fb0", "#3e9f4a", "#e07a2a", "#e8a0d0"],
+      petalos: ["#f8b8d0", "#f0a0c0", "#fbe0ec"], hojas: ["#d0702a", "#e8b040", "#9a4a1e"] }[tipo];
+    var VEL = { nieve: 16, papelitos: 26, petalos: 10, hojas: 14 }[tipo], cuantas = tipo === "hojas" || tipo === "petalos" ? 22 : 70;
+    var seg = t / 1000;
+    for (var i = 0; i < cuantas; i++) {
+      var q = PARTICULAS[i];
+      var x = ((q.x * vistaW + Math.sin(seg * q.f + q.ph) * q.amp + seg * (tipo === "hojas" ? 8 : 2)) % vistaW + vistaW) % vistaW;
+      var y = (q.y * (vistaH + 10) + seg * VEL * q.v) % (vistaH + 10) - 5;
+      var c = COLORES[q.k % COLORES.length];
+      if (tipo === "papelitos") rect(gb, x, y, Math.sin(seg * 6 + q.ph) > 0 ? 2 : 1, 2, c);
+      else rect(gb, x, y, 2, 2, c);
+    }
+  }
+  // Lucecitas de colores en los techos que titilan durante las fiestas.
+  function dibujarGuirnaldas(t) {
+    var COLORES = ["#ff4040", "#ffd040", "#40a0ff", "#50e070"], fase = Math.floor(t / 500);
+    function linea(x0, y0, ancho) {
+      for (var k = 0, x = x0; x < x0 + ancho; x += 6, k++) if ((k + fase) % 3) rect(gb, x - camX, y0 - camY, 2, 2, COLORES[k % COLORES.length]);
+    }
+    mapa.casas.forEach(function (c) { if (c.zona !== "cerrada" && enPantalla((c.x * T - camX) * escala, (c.y * T - camY) * escala)) linea(c.x * T + 2, c.y * T + 15, 44); });
+    linea(mapa.miCasa.x * T + 1, mapa.miCasa.y * T + 16, 62);
+  }
+  // Fuegos artificiales sobre la plaza: con una oferta aceptada (por un mes) y en Año Nuevo.
+  function dibujarFuegos(t) {
+    var P = 1500, COLORES = ["#ff5050", "#ffd040", "#60c0ff", "#80ff90", "#ff90e0", "#ffffff"];
+    for (var k = 0; k < 3; k++) {
+      var tt = t + k * P / 3, ciclo = Math.floor(tt / P), edad = (tt % P) / P;
+      if (edad > 0.85) continue;
+      var r = azar(ciclo * 13 + k * 7), cx = (3 + r() * 20) * T - camX, cy = (0.6 + r() * 3) * T - camY, col = COLORES[Math.floor(r() * COLORES.length)];
+      if (edad < 0.2) { rect(gb, cx, cy + (0.2 - edad) * 160, 1, 3, "#fff4c0"); continue; }
+      var e2 = (edad - 0.2) / 0.65, radio = quieto ? 14 : e2 * 22;
+      gb.globalAlpha = Math.max(0, 1 - e2);
+      for (var a = 0; a < 12; a++) rect(gb, Math.round(cx + Math.cos(a * Math.PI / 6) * radio), Math.round(cy + Math.sin(a * Math.PI / 6) * radio + e2 * 6), 2, 2, col);
+      gb.globalAlpha = 1;
+    }
+  }
+  // ---------- el colectivo del correo ----------
+  // Llega cada vez que una sincronización trae novedades (sync.ultima cambia mientras el pueblo está abierto).
+  var colectivo = null;
+  function llegaColectivo() { if (pueblo) colectivo = { t0: performance.now(), paro: false }; }
+  function dibujarColectivo(t) {
+    if (!colectivo) return;
+    var m = mapa, seg = (performance.now() - colectivo.t0) / 1000, parada = m.parada.x * T - 20, x;
+    if (seg < 3) x = -60 + (parada + 60) * (1 - Math.pow(1 - seg / 3, 2));
+    else if (seg < 5.5) {
+      x = parada;
+      if (!colectivo.paro) {
+        colectivo.paro = true;
+        sonar([392, 392, 523], "square", 0.1);
+        mascota.diario = performance.now() + 20000;
+        var n = (datosActuales.sync && datosActuales.sync.porRevisar || []).length;
+        avisar("🚌 Llegó el colectivo del correo" + (n ? ": " + n + (n === 1 ? " novedad espera" : " novedades esperan") + " en el buzón." : ". Todo sincronizado."));
+      }
+    } else if (seg < 9) x = parada + (m.ancho * T + 60 - parada) * Math.pow((seg - 5.5) / 3.5, 2);
+    else { colectivo = null; return; }
+    x = Math.round(x - camX); var y = m.calle * T - 14 - camY;
+    rect(gb, x, y, 50, 26, C.borde); rect(gb, x + 1, y + 1, 48, 24, "#e0b040"); rect(gb, x + 1, y + 1, 48, 7, "#3e6fb0");
+    for (var v = 0; v < 4; v++) rect(gb, x + 4 + v * 10, y + 10, 8, 6, C.vidrio);
+    rect(gb, x + 44, y + 10, 4, 12, "#2a2a34"); rect(gb, x + 1, y + 19, 48, 2, "#d8302a");
+    [10, 38].forEach(function (wx) { rect(gb, x + wx - 4, y + 22, 9, 7, "#222034"); rect(gb, x + wx - 1, y + 24, 3, 3, "#9a9aa8"); });
+    rect(gb, x + 18, y + 2, 14, 4, "#fbfaf2"); rect(gb, x + 20, y + 3, 10, 2, "#3e6fb0");
+  }
 
   function dibujar(t) {
     if (vistaW !== Math.ceil(innerWidth / escala) || vistaH !== Math.ceil(innerHeight / escala)) ajustar();
@@ -1304,6 +1565,11 @@
       var f = mapa.plaza.fuente;
       var brillos = Math.floor(t / 400) % 2 ? [[12, 14], [33, 11]] : [[16, 22], [27, 16]];
       brillos.forEach(function (b) { rect(gb, f.x * T + b[0] - camX, f.y * T + b[1] - camY, 2, 1, "#ffffff"); });
+      var lg = mapa.lago, ola = (t / 60) % (lg.w * T);
+      rect(gb, lg.x * T + ola - camX, lg.y * T + 9 - camY, 3, 1, "#ffffff");
+      rect(gb, lg.x * T + (lg.w * T - ola * 0.7) - camX, (lg.y + 1) * T + 6 - camY, 2, 1, "#ffffff");
+      if (Math.floor(t / 4000) % 3 === 0) { var salta = (t % 4000) / 4000; rect(gb, (lg.x + 2) * T + salta * 20 - camX, lg.y * T + 10 - Math.sin(salta * Math.PI) * 8 - camY, 4, 2, "#e8a040"); }
+      dibujarColectivo(t);
     }
 
     // el espejo de tu cuarto te refleja cuando estás enfrente
@@ -1327,6 +1593,7 @@
       conBici = false;
     }
     if (bx != null) dibujarBiciSola(gb, Math.round(bx - camX), Math.round(by - camY));
+    dibujarMascota(t);
     var caminando = pj.mueve || (an && an.tipo === "montar" && an.t < 0.6);
     var ciclo = an ? (an.t * 4) % 1 : (vel >= 2 ? (pj.avance * 2) % 1 : pj.avance);
     var dando = caminando && ciclo < 0.5 && !conBici;
@@ -1357,6 +1624,9 @@
     }
 
     if (escena === "pueblo") {
+      if (mapa.tema === "fiestas") dibujarGuirnaldas(t);
+      if (mapa.fiesta || (mapa.tema === "fiestas" && esAnoNuevo())) dibujarFuegos(t);
+      dibujarParticulas(t);
       // el faro se prende los viernes (y de noche)
       var fa = mapa.faro;
       if (esViernes() || momento === "noche") {
@@ -1386,6 +1656,7 @@
     gp.drawImage(base, 0, 0, pantalla.width, pantalla.height);
     gp.setTransform(dpr, 0, 0, dpr, 0, 0);
     dibujarTextos();
+    dibujarBurbujaMascota();
     if (config.minimapa) dibujarMinimapa(t);
   }
 
@@ -1436,6 +1707,10 @@
         var p = aPantalla(c.x * T + 24, c.y * T + 40);
         if (enPantalla(p[0], p[1])) placa(c.p.empresa || c.p.id, p[0], p[1], tam, 60 * e);
       });
+      var lgp = aPantalla((mapa.lago.x + 3) * T, (mapa.lago.y + 2) * T + 7);
+      if (enPantalla(lgp[0], lgp[1])) placa("Lago · pescar preguntas", lgp[0], lgp[1], tam, 90 * e);
+      var pdp = aPantalla((mapa.parada.x + 0.5) * T, (mapa.parada.y + 1) * T + 7);
+      if (enPantalla(pdp[0], pdp[1])) placa("Parada", pdp[0], pdp[1], tam, 40 * e);
     } else if (escena === "hogar") {
       var th = aPantalla(IN_W * T / 2, 8);
       texto(mapa.piso === 1 ? "TU CASA · PLANTA BAJA" : "TU CASA · PLANTA ALTA", th[0], th[1], Math.round(4.4 * e), "#fffbe8", "#2a2a4a");
@@ -1451,6 +1726,12 @@
     }
   }
 
+  function dibujarBurbujaMascota() {
+    var b = mascota.burbuja;
+    if (!b || config.mascota === "ninguna") return;
+    var q = [b.x * escala, b.y * escala];
+    texto(b.texto, q[0], q[1], Math.max(11, Math.round(3.6 * escala)), "#20203a", "#fbfaf2");
+  }
   function dibujarMinimapa(t) {
     var m = pueblo.mapa, mini = pueblo.mini;
     var s = Math.max(2, Math.min(5, Math.floor(Math.min(220 / m.ancho, (innerHeight - 140) / m.alto))));
@@ -1524,6 +1805,49 @@
     var h = (p.historial || []).filter(function (x) { return x && x.fecha; });
     return p.ultimaNovedad || (h.length ? h[h.length - 1].fecha : null) || p.enviada || p.creada || "";
   }
+  // Fiesta en la plaza: una oferta aceptada en el último mes.
+  function hayFiesta(d) {
+    return (d.postulaciones || []).some(function (p) { return p.resultado === "oferta-aceptada" && fechaDe(p) >= haceDias(30); });
+  }
+
+  // ---- el álbum de figuritas: una por cada primera vez. Premia el hábito, no el resultado ----
+  function figuritas(d) {
+    var posts = d.postulaciones || [], acc = d.acciones || [], hechas = acc.filter(function (a) { return a.hecha; });
+    function primera(lista, fecha) { var f = lista.map(fecha).filter(Boolean).sort()[0]; return lista.length ? f || "" : null; }
+    function hechaQue(re) { return hechas.filter(function (a) { return re.test((a.texto || "") + " " + (a.pedido || "")); }); }
+    var respondidas = posts.filter(function (p) {
+      return p.columna === "conversacion" || (p.columna === "cerrada" && ["sin-respuesta", "descartada-por-mi", "retirada"].indexOf(p.resultado) < 0);
+    });
+    var movidas = posts.filter(function (p) { return (p.historial || []).some(function (h) { return /^(Movida a|Enviada \(movida)/.test(h.texto || ""); }); });
+    return [
+      { id: "postulacion", nombre: "Primera postulación en el pueblo", pista: "registrá una postulación", fecha: primera(posts, function (p) { return p.creada; }) },
+      { id: "encaje", nombre: "Primer análisis de encaje", pista: "analizá un aviso", fecha: primera(posts.filter(function (p) { return typeof p.encaje === "number"; }), function (p) { return p.creada; }) },
+      { id: "enviada", nombre: "Primer envío", pista: "mandá una postulación", fecha: primera(posts.filter(function (p) { return p.enviada; }), function (p) { return p.enviada; }) },
+      { id: "tarea", nombre: "Primera tarea hecha", pista: "dá por hecha una acción", fecha: primera(hechas, function (a) { return a.hechaEl; }) },
+      { id: "followup", nombre: "Primer follow-up", pista: "hacé un seguimiento", fecha: primera(hechaQue(/follow.?up|seguimiento/i), function (a) { return a.hechaEl; }) },
+      { id: "mudanza", nombre: "Primera mudanza de barrio", pista: "mové una tarjeta", fecha: primera(movidas, function (p) { return p.ultimaNovedad; }) },
+      { id: "correo", nombre: "Primer correo sincronizado", pista: "tocá el buzón", fecha: d.sync && d.sync.ultima ? String(d.sync.ultima).slice(0, 10) : null },
+      { id: "respuesta", nombre: "Primera respuesta de una empresa", pista: "seguí mandando", fecha: primera(respondidas, function (p) { return p.ultimaNovedad; }) },
+      { id: "practica", nombre: "Primera práctica de entrevista", pista: "armá una práctica", fecha: practicas.length ? "" : null },
+      { id: "repaso", nombre: "Primer repaso semanal", pista: "visitá el faro un viernes", fecha: primera(hechaQue(/repaso/i), function (a) { return a.hechaEl; }) },
+      { id: "cerrada", nombre: "Primera puerta cerrada (también cuenta)", pista: "cerrar es avanzar", fecha: primera(posts.filter(function (p) { return p.columna === "cerrada"; }), function (p) { return p.ultimaNovedad; }) },
+      { id: "oferta", nombre: "Primera oferta", pista: "ya va a llegar", fecha: primera(posts.filter(function (p) { return /^oferta/.test(p.resultado || ""); }), function (p) { return p.ultimaNovedad; }) }
+    ].map(function (f) { f.ok = f.fecha !== null; return f; });
+  }
+  // Las figuritas nuevas se avisan una vez. La primera vez que se abre el álbum, las que ya tenías entran sin aviso.
+  function revisarFiguritas() {
+    if (!datosActuales || modoEjemplo) return;
+    var ok = figuritas(datosActuales).filter(function (f) { return f.ok; });
+    if (!Array.isArray(config.figuritas)) { config.figuritas = ok.map(function (f) { return f.id; }); guardarConfig(true); return; }
+    var nuevas = ok.filter(function (f) { return config.figuritas.indexOf(f.id) < 0; });
+    if (!nuevas.length) return;
+    nuevas.forEach(function (f) { config.figuritas.push(f.id); });
+    guardarConfig(true);
+    var texto = "🃏 Figurita nueva: " + nuevas.map(function (f) { return f.nombre; }).join(" · ") + ". Está en el álbum de tu cuarto.";
+    // si hay otro aviso en pantalla (por ejemplo, «¡Hecha!»), la figurita espera su turno
+    setTimeout(function () { sonar([784, 988, 1175]); avisar(texto); }, aviso.classList.contains("visible") ? 2700 : 0);
+  }
+
   function aprendizajes() {
     var posts = datosActuales.postulaciones || [];
     var rechazos = posts.filter(function (p) { return p.columna === "cerrada" && p.resultado === "descartada"; })
@@ -1641,6 +1965,24 @@
       r.html = practicas.length ? "<p>Las prácticas armadas. Elegí una y se abre en otra pestaña.</p>" : '<p class="tenue">Todavía no hay prácticas armadas.</p>';
       r.items = practicas.map(function (x) { return { tipo: "practica", carpeta: x.carpeta, etiqueta: "🎯 " + (x.empresa || x.carpeta) + (x.rol ? " · " + x.rol : "") }; });
       r.items.push({ tipo: "nuevaPractica", etiqueta: "Armar una práctica nueva con Claude" });
+    } else if (c.tipo === "parada") {
+      r.titulo = "Parada del colectivo";
+      r.html = "<p>El colectivo del correo pasa cada vez que se sincroniza tu correo, y deja los sobres en el buzón.</p>" +
+        '<p class="' + (estadoSync().color || "verde") + '">' + esc(estadoSync().texto) + "</p>";
+      r.items = [{ tipo: "sync", etiqueta: "Revisar el correo y el calendario" }];
+    } else if (c.tipo === "arbolito") {
+      r.titulo = "Arbolito";
+      r.html = "<p>Se arma el 8 de diciembre y se desarma el 6 de enero.</p>" +
+        (config.nieve ? "<p>Este año nieva en el pueblo.</p>" : '<p class="tenue">Navidad con calor, como en el sur. La nieve se prende en el cuadro de tu casa.</p>');
+    } else if (c.tipo === "album") {
+      var fs = figuritas(datosActuales), cuantas = fs.filter(function (f) { return f.ok; }).length;
+      r.titulo = "Álbum de figuritas · " + cuantas + "/" + fs.length;
+      r.grande = true;
+      r.html = '<p class="tenue">Una figurita por cada primera vez. No premian resultados, que no dependen de vos: premian moverte.</p><ul>' +
+        fs.map(function (f) {
+          return f.ok ? "<li>🃏 <b>" + esc(f.nombre) + "</b>" + (f.fecha ? ' <span class="tenue">(' + esc(fechaCorta(f.fecha)) + ")</span>" : "") + "</li>"
+            : '<li class="tenue">▢ ??? · pista: ' + esc(f.pista) + "</li>";
+        }).join("") + "</ul>";
     } else if (c.tipo === "planta") {
       r.html = "<p>Una planta. Alguien la riega todos los días.</p>";
     } else if (c.tipo === "farol") {
@@ -1753,7 +2095,7 @@
   function accionesPrioritarias() { return ordenarAcciones((datosActuales.acciones || []).filter(function (a) { return !a.hecha; })); }
   function accionesConFecha() {
     return (datosActuales.acciones || []).filter(function (a) { return !a.hecha && a.fecha; }).sort(function (a, b) {
-      return String(a.fecha).localeCompare(String(b.fecha)) || (PRIORIDAD[a.prioridad] || 1) - (PRIORIDAD[b.prioridad] || 1);
+      return String(a.fecha).localeCompare(String(b.fecha)) || COMUN.prioridad(a) - COMUN.prioridad(b);
     });
   }
   var OPCIONES = [
@@ -1761,16 +2103,29 @@
     { clave: "velocidad", nombre: "Velocidad afuera", valores: [1, 2], textos: { 1: "Caminando", 2: "En bicicleta" } },
     { clave: "musica", nombre: "Música", valores: [true, false], textos: { "true": "Prendida", "false": "Apagada" } },
     { clave: "efectos", nombre: "Efectos de sonido", valores: [true, false], textos: { "true": "Prendidos", "false": "Apagados" } },
-    { clave: "minimapa", nombre: "Minimapa (tecla M)", valores: [false, true], textos: { "true": "Visible", "false": "Oculto" } }
+    { clave: "minimapa", nombre: "Minimapa (tecla M)", valores: [false, true], textos: { "true": "Visible", "false": "Oculto" } },
+    { clave: "estiloMusica", nombre: "Estilo", valores: VALORES.estiloMusica, textos: { auto: "Automático (villancico en las fiestas)",
+      tranquila: "Tranquila", aventura: "Aventura chiptune", milonga: "Milonga", bossa: "Bossa nova", villancico: "Villancico" } },
+    { clave: "tema", nombre: "Tema del pueblo", valores: VALORES.tema, textos: { auto: "Según la fecha", ninguno: "Sin tema",
+      fiestas: "Fiestas (Navidad y Año Nuevo)", carnaval: "Carnaval", primavera: "Primavera" } },
+    { clave: "nieve", nombre: "Nieve", valores: [false, true], textos: { "false": "Sin nieve (Navidad con calor)", "true": "Nieva en las fiestas y en invierno" } },
+    { clave: "estaciones", nombre: "Estaciones", valores: [true, false], textos: { "true": "Los árboles cambian con la estación", "false": "Siempre verde" } },
+    { clave: "hemisferio", nombre: "Hemisferio", valores: VALORES.hemisferio, textos: { sur: "Sur (el otoño llega en marzo)", norte: "Norte (el otoño llega en septiembre)" } },
+    { clave: "mascota", nombre: "Mascota", valores: VALORES.mascota, textos: { perro: "Un perro que te sigue", gato: "Un gato que te sigue", ninguna: "Sin mascota" } }
   ];
+  // Qué opciones muestra cada objeto de tu casa.
+  var OPCIONES_DE = { dia: ["dia"], velocidad: ["velocidad"], musica: ["musica", "estiloMusica"], efectos: ["efectos"], minimapa: ["minimapa"],
+    tema: ["tema", "nieve", "estaciones", "hemisferio"], mascota: ["mascota"] };
   function contenidoLista() {
     var r = { titulo: "", html: "", items: [], grande: true };
     var hoy = new Date();
+    if (dlg.tipo === "pesca") return (contenidoPesca(r), r);
     if (dlg.tipo === "prioridades") {
       r.titulo = "Prioridades";
       r.items = accionesPrioritarias().map(function (a) { return { tipo: "accion", a: a }; });
-      r.html = r.items.length ? '<p class="tenue">Ordenadas de la más importante a la menos.</p>' : "<p>No hay acciones pendientes. ¡Todo al día!</p>";
+      r.html = r.items.length ? '<p class="tenue">Primero lo vencido y lo de hoy; a igual fecha, la prioridad más alta. Es el mismo orden que el kanban.</p>' : "<p>No hay acciones pendientes. ¡Todo al día!</p>";
       r.items.unshift({ tipo: "irCasa", etiqueta: "🏠 Ir a Tu casa" });
+      r.items.push({ tipo: "foto", etiqueta: "📸 Sacar una foto del pueblo, sin nombres (F)" });
     } else if (dlg.tipo === "calendario") {
       r.titulo = "Calendario";
       r.items = accionesConFecha().map(function (a) { return { tipo: "accion", a: a, fechaAdelante: true }; });
@@ -1797,13 +2152,18 @@
     } else if (dlg.tipo === "config") {
       var OBJETOS = { dia: ["Lámpara", "Prendela, apagala o dejala que siga la hora de la computadora."],
         velocidad: ["Casco de bicicleta", "Con el casco puesto, al salir te subís a la bici que está al lado de la puerta."],
-        musica: ["Radiograbador", "Un clásico de los noventa. Pasa una melodía tranquila que se compone sola."],
+        musica: ["Radiograbador", "Un clásico de los noventa. Cada estilo se compone solo, compás a compás: nunca suena igual."],
+        tema: ["Cuadro del pueblo", "El pueblo se viste para las fiestas, el carnaval y la primavera, y los árboles cambian con la estación. " +
+          "Hoy: " + (NOMBRE_TEMA[temaActivo()] || "sin tema") + (estacion() ? ", " + NOMBRE_ESTACION[estacion()] : "") + "."],
+        mascota: ["Cucha", "Tu compañero de búsqueda. Te sigue a todos lados, ladra en el buzón cuando hay novedades para revisar, " +
+          "festeja cada tarea hecha y trae el diario cuando llega el correo. Si te quedás quieto, duerme la siesta."],
         efectos: ["Timbre de mostrador", "Los sonidos cortos: pasos de menú, pedidos copiados, tareas hechas."],
         minimapa: ["Globo terráqueo", "El minimapa también se prende y se apaga con la M."] };
       var ob = OBJETOS[dlg.solo] || ["Configuración", ""];
       r.titulo = ob[0];
       r.html = "<p>" + esc(ob[1]) + '</p><p class="tenue">Lo que elijas queda guardado en este navegador.</p>';
-      r.items = OPCIONES.filter(function (o) { return !dlg.solo || o.clave === dlg.solo; }).map(function (o) { return { tipo: "opcion", o: o }; });
+      var claves = OPCIONES_DE[dlg.solo] || null;
+      r.items = OPCIONES.filter(function (o) { return !claves || claves.indexOf(o.clave) >= 0; }).map(function (o) { return { tipo: "opcion", o: o }; });
     }
     return r;
   }
@@ -1818,10 +2178,16 @@
       { clave: "figura", nombre: "Personaje", valores: (f ? ["foto"] : []).concat(["varon", "mujer", "neutro"]), texto: function (v) { return FIGURA_NOMBRE[v]; } },
       { clave: "anteojos", nombre: "Anteojos", valores: [false, true], texto: function (v) { return v ? "Con anteojos" : "Sin anteojos"; } },
       { clave: "ropa", nombre: "Ropa", valores: ROPAS.concat(ROPAS_GANADAS.filter(function (x) { return disp[x.id]; })).map(function (x) { return x.id; }),
-        texto: function (v) { return ropaDe(v).nombre; } },
+        texto: function (v) { return ropaDe(v).nombre; } }
+    ].concat(b.ropa !== "club" ? [] : [
+      { clave: "clubJ", nombre: "Camiseta", valores: COLORES_CLUB.map(function (c) { return c[1]; }), texto: function (v) { return nombreDe(COLORES_CLUB, v); },
+        get: function (x) { return ropaDe("club", x).J; }, set: function (x, v) { x.club = { J: v, Y: ropaDe("club", x).Y }; } },
+      { clave: "clubY", nombre: "Detalle", valores: COLORES_CLUB.map(function (c) { return c[1]; }), texto: function (v) { return nombreDe(COLORES_CLUB, v); },
+        get: function (x) { return ropaDe("club", x).Y; }, set: function (x, v) { x.club = { J: ropaDe("club", x).J, Y: v }; } }
+    ]).concat([
       { clave: "piel", nombre: "Piel", valores: valores(pieles, b.piel), texto: function (v) { return nombreDe(pieles, v); } },
       { clave: "pelo", nombre: "Pelo", valores: valores(pelos, b.pelo), texto: function (v) { return nombreDe(pelos, v); } }
-    ];
+    ]);
   }
   function contenidoPlacard(r) {
     var b = dlg.borrador, f = avatarDeFoto(), disp = ropaDisponible(datosActuales), conFoto = perfil.foto && !modoEjemplo;
@@ -1849,8 +2215,9 @@
     rect(g, 4, 4, 1, 4, "#ffffff");
   }
   function cambiarAvatar(o, paso) {
-    var b = dlg.borrador, i = o.valores.indexOf(b[o.clave]);
-    b[o.clave] = o.valores[((i < 0 ? 0 : i) + paso + o.valores.length) % o.valores.length];
+    var b = dlg.borrador, i = o.valores.indexOf(o.get ? o.get(b) : b[o.clave]);
+    var v = o.valores[((i < 0 ? 0 : i) + paso + o.valores.length) % o.valores.length];
+    if (o.set) o.set(b, v); else b[o.clave] = v;
     var f = avatarDeFoto();
     if (o.clave === "figura" && b.figura === "foto" && f) { b.piel = f.piel; b.pelo = f.pelo; }
     sonar([587], "square", 0.05);
@@ -1883,6 +2250,9 @@
       return t + '<span class="tecla">A</span> ponérmelo' + cerrarSin;
     }
     if (item && item.tipo === "irCasa") return t + '<span class="tecla">A</span> ir ahora · <span class="tecla">Esc</span> cerrar';
+    if (item && item.tipo === "foto") return t + '<span class="tecla">A</span> sacar la foto · <span class="tecla">Esc</span> cerrar';
+    if (item && item.tipo === "pescarOtra") return t + '<span class="tecla">A</span> tirar de nuevo · <span class="tecla">Esc</span> cerrar';
+    if (dlg.tipo === "pesca" && !item) return '<span class="tecla">Esc</span> cerrar';
     if (dlg.tipo === "config") return (varios ? '<span class="tecla">↑↓</span> elegir · ' : "") + '<span class="tecla">←→</span> o <span class="tecla">A</span> cambiar · <span class="tecla">Esc</span> cerrar';
     if (dlg.tipo === "mudanza") return t + (dlg.post ? '<span class="tecla">A</span> mudarla · <span class="tecla">Esc</span> volver' : '<span class="tecla">A</span> elegir · <span class="tecla">Esc</span> cerrar');
     if (dlg.tipo === "cosa" && dlg.cosa.tipo === "casa" && dlg.cosa.ent.zona === "cerrada")
@@ -1909,7 +2279,7 @@
         var elegida = i === dlg.sel && (varios || it.tipo !== "accion");
         var cuerpo;
         if (it.tipo === "accion") cuerpo = lineaAccion(it.a, { conEmpresa: conEmpresa, fechaAdelante: it.fechaAdelante });
-        else if (it.tipo === "avatarOpcion") cuerpo = esc(it.o.nombre) + ': <span class="valor">◀ ' + esc(it.o.texto(dlg.borrador[it.o.clave])) + " ▶</span>";
+        else if (it.tipo === "avatarOpcion") cuerpo = esc(it.o.nombre) + ': <span class="valor">◀ ' + esc(it.o.texto(it.o.get ? it.o.get(dlg.borrador) : dlg.borrador[it.o.clave])) + " ▶</span>";
         else if (it.tipo === "opcion") cuerpo = esc(it.o.nombre) + ': <span class="valor">◀ ' + esc(it.o.textos[String(config[it.o.clave])]) + " ▶</span>";
         else cuerpo = "<b>" + esc(it.etiqueta) + "</b>";
         return '<li class="' + (elegida ? "elegida" : "") + '"><span class="cursor">' + (elegida ? "▶" : "") + "</span>" + cuerpo + "</li>";
@@ -1936,7 +2306,75 @@
     dialogo.classList.add("abierto");
     dialogo.scrollTop = 0;
   }
+  // ---------- el lago: se pescan preguntas de tus prácticas de entrevista ----------
+  var PECES = ["un pejerrey", "una mojarrita", "un dorado", "una carpa", "un surubí", "una trucha", "un bagre"];
+  var PREGUNTAS_EJEMPLO = ["Contame de un proyecto del que estés orgulloso y qué parte fue tuya.",
+    "¿Qué hacés cuando no estás de acuerdo con una prioridad de tu líder?", "Contame de un error tuyo y qué cambiaste después."];
+  function abrirPesca() {
+    sonar([330, 392, 494], "triangle", 0.08);
+    mostrar({ tipo: "pesca", fase: "esperando", pez: null, items: [], sel: 0, confirmar: false });
+    var yo = dlg;
+    setTimeout(function () { if (dlg === yo) pescar(yo); }, 1300);
+  }
+  function pescar(yo) {
+    var r = Math.random, listas = practicas.filter(function (x) { return x.preguntas; });
+    function picar(pregunta, carpeta, empresa) {
+      if (dlg !== yo) return;
+      yo.fase = pregunta ? "pico" : "nada";
+      yo.pez = pregunta ? { nombre: PECES[Math.floor(r() * PECES.length)], pregunta: pregunta, carpeta: carpeta, empresa: empresa } : null;
+      if (pregunta) sonar([523, 659, 784, 1047]);
+      pintarDialogo();
+    }
+    if (modoEjemplo) return picar(PREGUNTAS_EJEMPLO[Math.floor(r() * PREGUNTAS_EJEMPLO.length)], null, "el pueblo de prueba");
+    if (!listas.length) return picar(null);
+    var elegida = listas[Math.floor(r() * listas.length)];
+    fetch("/api/practica?e=" + encodeURIComponent(elegida.carpeta), { cache: "no-store" }).then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
+      var ps = ((j && j.practica && j.practica.preguntas) || []).filter(function (q) { return q && q.texto; });
+      if (!ps.length) return picar(null);
+      picar(ps[Math.floor(r() * ps.length)].texto, elegida.carpeta, elegida.empresa || elegida.carpeta);
+    }, function () { picar(null); });
+  }
+  function contenidoPesca(r) {
+    r.titulo = "🎣 Lago de las preguntas";
+    if (dlg.fase === "esperando") { r.html = "<p>Tirás la caña y esperás… el agua está quieta…</p>"; return; }
+    if (dlg.fase === "nada") {
+      r.html = "<p>Hoy no pica nada.</p><p class=\"tenue\">El lago se llena con las preguntas de tus prácticas de entrevista. Armá una y volvé a pescar.</p>";
+      r.items = [{ tipo: "nuevaPractica", etiqueta: "Armar una práctica nueva con Claude" }, { tipo: "pescarOtra", etiqueta: "🎣 Tirar la caña de nuevo" }];
+      return;
+    }
+    var pez = dlg.pez;
+    r.html = "<p>¡Picó! Sacaste " + esc(pez.nombre) + " con una pregunta de " + esc(pez.empresa) + ":</p>" +
+      "<p><b>«" + esc(pez.pregunta) + "»</b></p><p class=\"tenue\">Respondela en voz alta antes de soltarlo. Si te trabás, practicala en el navegador.</p>";
+    r.items = (pez.carpeta ? [{ tipo: "practica", carpeta: pez.carpeta, etiqueta: "🎯 Practicarla en el navegador" }] : [])
+      .concat([{ tipo: "pescarOtra", etiqueta: "🎣 Tirar la caña de nuevo" }]);
+  }
+
+  // ---------- la foto del pueblo, sin nombres ----------
+  // Solo el dibujo del pueblo: ni nombres de empresas ni el tuyo. Se descarga como PNG para compartir si querés.
+  function sacarFoto() {
+    if (!pueblo) return;
+    var capa = pueblo.capa, k = 2, pie = 30;
+    var cv = document.createElement("canvas"); cv.width = capa.width * k; cv.height = capa.height * k + pie;
+    var g = cv.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.drawImage(capa, 0, 0, cv.width, capa.height * k);
+    g.fillStyle = "#2a2a4a"; g.fillRect(0, cv.height - pie, cv.width, pie);
+    var casas = pueblo.mapa.casas.length;
+    g.fillStyle = "#fffbe8"; g.font = "bold 16px 'Courier New', monospace"; g.textBaseline = "middle";
+    g.fillText("Mi pueblo de búsqueda · " + casas + (casas === 1 ? " casa" : " casas") + " · " + hoyISO(), 12, cv.height - pie / 2);
+    cv.toBlob(function (blob) {
+      if (!blob) { nada(); avisar("No pude armar la foto."); return; }
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "mi-pueblo-" + hoyISO() + ".png";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+      sonar([1047, 784], "square", 0.06);
+      avisar("📸 Foto guardada en tus descargas. No tiene nombres de empresas ni el tuyo.");
+    });
+  }
+
   function abrirDialogo(c, sel) {
+    if (c.tipo === "lago") return abrirPesca();
     if (c.tipo === "calendario") return abrirLista("calendario", sel);
     if (c.tipo === "mudanza") return abrirLista("mudanza", sel);
     if (c.tipo === "opcion") { sonar([523, 784]); return mostrar({ tipo: "config", solo: c.clave, items: [], sel: 0, confirmar: false }); }
@@ -2033,31 +2471,64 @@
     musica.voces.push(o);
     o.onended = function () { var i = musica.voces.indexOf(o); if (i >= 0) musica.voces.splice(i, 1); };
   }
+  // Los estilos de la radio. Cada uno es una receta: tempo, compás, acordes, ritmos de la melodía, escala,
+  // bajo (posición en corcheas, intervalo, largo, volumen) y acompañamiento. La melodía se compone sola con esa receta.
+  var MAYOR = ACORDES;
+  var MENOR = { i: [0, 3, 7], iv: [5, 8, 12], V: [7, 11, 14], VI: [8, 12, 15], III: [3, 7, 10], VII: [10, 14, 17] };
+  var SEPTIMAS = { I: [0, 4, 7, 11], ii: [2, 5, 9, 12], iii: [4, 7, 11, 14], IV: [5, 9, 12, 16], V: [7, 11, 14, 17], vi: [9, 12, 16, 19] };
+  var ESCALA_MAYOR = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16], ESCALA_MENOR = [0, 2, 3, 5, 7, 8, 11, 12, 14, 15];
+  var ESTILOS = {
+    tranquila: { bpm: 72, n8: 8, acordes: MAYOR, progs: PROGRESIONES, ritmos: RITMOS, escala: PENTA, forma: "triangle", vol: 0.035,
+      bajo: [[0, 0, 3.6, 0.05], [4, 7, 3.6, 0.04]], comp: "pad" },
+    aventura: { bpm: 116, n8: 8, acordes: MAYOR, progs: [["I", "V", "vi", "IV"], ["I", "IV", "V", "I"], ["vi", "IV", "I", "V"]],
+      ritmos: [[[1, 1], [1, 1], [1, 1], [1, 1], [2, 1], [2, 1]], [[2, 1], [1, 1], [1, 1], [2, 1], [2, 0]], [[1, 1], [1, 0], [1, 1], [1, 1], [4, 1]], [[2, 1], [2, 1], [2, 1], [2, 1]]],
+      escala: ESCALA_MAYOR, forma: "square", vol: 0.016, bajo: [[0, 0, 0.9, 0.04], [2, 12, 0.9, 0.03], [4, 0, 0.9, 0.04], [6, 12, 0.9, 0.03]], comp: "arpegio" },
+    milonga: { bpm: 96, n8: 8, acordes: MENOR, progs: [["i", "iv", "V", "i"], ["i", "VI", "V", "i"], ["iv", "i", "V", "i"], ["i", "III", "VII", "V"]],
+      ritmos: [[[3, 1], [3, 1], [2, 1]], [[3, 1], [1, 1], [2, 1], [2, 1]], [[1, 1], [1, 1], [1, 1], [3, 1], [2, 0]], [[3, 1], [3, 0], [2, 1]]],
+      escala: ESCALA_MENOR, forma: "triangle", vol: 0.034, bajo: [[0, 0, 2.6, 0.055], [3, 7, 2.6, 0.045], [6, 12, 1.6, 0.04]], comp: [[3, 0.8], [6, 0.8]] },
+    bossa: { bpm: 128, n8: 8, acordes: SEPTIMAS, progs: [["ii", "V", "I", "I"], ["I", "vi", "ii", "V"], ["IV", "iii", "ii", "V"]],
+      ritmos: [[[3, 1], [1, 1], [2, 1], [2, 0]], [[2, 0], [1, 1], [2, 1], [3, 1]], [[1, 1], [2, 1], [1, 1], [4, 1]], [[4, 1], [1, 1], [3, 1]]],
+      escala: ESCALA_MAYOR, forma: "sine", vol: 0.045, bajo: [[0, 0, 2.6, 0.05], [3, 7, 0.9, 0.04], [4, 7, 2.6, 0.045], [7, 0, 0.9, 0.04]], comp: [[1, 0.8], [3, 0.8], [6, 0.8]] },
+    villancico: { bpm: 104, n8: 6, acordes: MAYOR, progs: [["I", "IV", "V", "I"], ["I", "vi", "IV", "V"], ["I", "V", "I", "I"]],
+      ritmos: [[[2, 1], [2, 1], [2, 1]], [[3, 1], [1, 1], [2, 1]], [[2, 1], [1, 1], [1, 1], [2, 1]], [[4, 1], [2, 1]], [[6, 1]]],
+      escala: ESCALA_MAYOR, forma: "sine", vol: 0.045, bajo: [[0, 0, 1.8, 0.055]], comp: [[2, 1.5], [4, 1.5]], campanas: true }
+  };
+  function estiloActual() {
+    if (config.estiloMusica !== "auto") return ESTILOS[config.estiloMusica] || ESTILOS.tranquila;
+    return temaActivo() === "fiestas" ? ESTILOS.villancico : ESTILOS.tranquila;
+  }
+  // Programa un compás y devuelve cuánto dura, en segundos.
   function programarCompas(ac, t) {
-    var corchea = 60 / 72 / 2;
+    var E = estiloActual(), corchea = 60 / E.bpm / 2, n8 = E.n8;
     var seccion = Math.floor(musica.compas / 8);
-    var r = azar(seccion * 7919 + 13), prog = PROGRESIONES[Math.floor(r() * PROGRESIONES.length)];
-    var acorde = ACORDES[prog[musica.compas % 4]], raiz = 48 + acorde[0];
+    var r = azar(seccion * 7919 + 13), prog = E.progs[Math.floor(r() * E.progs.length)];
+    var acorde = E.acordes[prog[musica.compas % 4]], raiz = 48 + acorde[0];
     var rc = azar(musica.compas * 104729 + 7);
-    nota(ac, raiz - 12, t, corchea * 3.6, "triangle", 0.05, 0.03);
-    nota(ac, raiz - 12 + 7, t + corchea * 4, corchea * 3.6, "triangle", 0.04, 0.03);
-    acorde.forEach(function (n) { nota(ac, 60 + n, t, corchea * 8, "sine", 0.012, 0.4); });
-    if (musica.compas % 16 >= 14) return; // cada 16 compases, dos de descanso sin melodía
-    var ritmo = RITMOS[Math.floor(rc() * RITMOS.length)], pos = 0, previa = 72 + acorde[0];
+    E.bajo.forEach(function (b) { nota(ac, raiz - 12 + b[1], t + b[0] * corchea, corchea * b[2], "triangle", b[3], 0.03); });
+    if (E.comp === "pad") acorde.forEach(function (n) { nota(ac, 60 + n, t, corchea * n8, "sine", 0.012, 0.4); });
+    else if (E.comp === "arpegio") for (var k = 0; k < n8; k++) nota(ac, 60 + acorde[k % acorde.length] + (k >= 4 ? 12 : 0), t + k * corchea, corchea * 0.9, "square", 0.007, 0.01);
+    else E.comp.forEach(function (c) { acorde.forEach(function (n) { nota(ac, 60 + n, t + c[0] * corchea, corchea * c[1], "triangle", 0.011, 0.01); }); });
+    if (E.campanas && rc() < 0.6) {
+      var alta = 84 + acorde[Math.floor(rc() * 3)];
+      nota(ac, alta, t + (n8 - 1) * corchea, corchea * 1.4, "sine", 0.02, 0.005); nota(ac, alta + 12, t + (n8 - 1) * corchea, corchea, "sine", 0.008, 0.005);
+    }
+    if (musica.compas % 16 >= 14) return corchea * n8; // cada 16 compases, dos de descanso sin melodía
+    var ritmo = E.ritmos[Math.floor(rc() * E.ritmos.length)], pos = 0, previa = 72 + acorde[0];
     ritmo.forEach(function (paso, k) {
       if (paso[1]) {
         var m;
         if (k === 0) m = 72 + acorde[Math.floor(rc() * 3)];
         else {
-          var idx = PENTA.indexOf(((previa - 72) % 24 + 24) % 24);
-          idx = Math.max(0, Math.min(PENTA.length - 1, (idx < 0 ? 2 : idx) + Math.floor(rc() * 5) - 2));
-          m = 72 + PENTA[idx];
+          var idx = E.escala.indexOf(((previa - 72) % 24 + 24) % 24);
+          idx = Math.max(0, Math.min(E.escala.length - 1, (idx < 0 ? 2 : idx) + Math.floor(rc() * 5) - 2));
+          m = 72 + E.escala[idx];
         }
         previa = m;
-        nota(ac, m, t + pos * corchea, corchea * paso[0] * 0.95, "triangle", 0.035, 0.02);
+        nota(ac, m, t + pos * corchea, corchea * paso[0] * 0.95, E.forma, E.vol, 0.02);
       }
       pos += paso[0];
     });
+    return corchea * n8;
   }
   function prenderMusica() {
     if (!config.musica || document.hidden) return;
@@ -2068,8 +2539,7 @@
     musica.proximo = ac.currentTime + 0.2;
     musica.timer = setInterval(function () {
       while (musica.proximo < ac.currentTime + 0.6) {
-        programarCompas(ac, musica.proximo);
-        musica.proximo += 60 / 72 * 4;
+        musica.proximo += programarCompas(ac, musica.proximo);
         musica.compas++;
       }
     }, 150);
@@ -2134,7 +2604,10 @@
     });
   }
   function darPorHecha(a) {
-    enviarCambio({ tipo: "hecha", id: a.id }, function () { sonar([523, 659, 784, 1047]); avisar("¡Hecha! Quedó guardada en el tablero."); });
+    enviarCambio({ tipo: "hecha", id: a.id }, function () {
+      sonar([523, 659, 784, 1047]); mascota.feliz = performance.now() + 2600;
+      avisar("¡Hecha! Quedó guardada en el tablero." + (config.mascota !== "ninguna" ? " Tu " + config.mascota + " lo festeja." : ""));
+    });
   }
   function mudar(p, destino) {
     cerrar();
@@ -2146,8 +2619,9 @@
 
   function reconstruir(datos) {
     var antes = dlg ? { tipo: dlg.tipo, sel: dlg.sel, solo: dlg.solo } : null;
-    datosActuales = datos;
+    datosActuales = datos; firmaDatos = JSON.stringify(datos);
     revisarRopaGanada();
+    revisarFiguritas();
     armarTodoElPueblo();
     if (escena === "casa") {
       var id = casaActual.p.id;
@@ -2166,13 +2640,26 @@
     }
     actualizarHud();
     if (!antes) return;
-    if (antes.tipo === "placard") { pintarDialogo(); return; }
+    if (antes.tipo === "placard" || antes.tipo === "pesca") { pintarDialogo(); return; }
     if (antes.tipo === "prioridades" || antes.tipo === "calendario" || antes.tipo === "config") { mostrar({ tipo: antes.tipo, solo: antes.solo, items: [], sel: antes.sel, confirmar: false }); return; }
     if (antes.tipo === "mudanza") { cerrar(); return; }
     var c = delante();
     if (!c) { cerrar(); return; }
     abrirDialogo(c, antes.sel);
   }
+  // Cada 10 segundos se vuelve a leer datos.js, como el kanban: lo que Claude cambia aparece solo.
+  // Si cambió la última sincronización, llega el colectivo del correo.
+  var firmaDatos = null;
+  setInterval(function () {
+    if (!datosActuales || modoEjemplo || guardando || enTransicion || dialogoAbierto || document.hidden) return;
+    cargarDatos(function (d) {
+      var f = JSON.stringify(d);
+      if (f === firmaDatos || dialogoAbierto) return;
+      var antes = (datosActuales.sync || {}).ultima, ahora = (d.sync || {}).ultima;
+      reconstruir(d);
+      if (ahora && ahora !== antes) llegaColectivo();
+    }, true);
+  }, 10000);
   function armarTodoElPueblo() {
     var m = armarPueblo(datosActuales);
     pueblo = { mapa: m, capa: dibujarCapa(m), mini: armarMinimapa(m), luces: lucesDe(m) };
@@ -2182,10 +2669,11 @@
     var pend = (datosActuales.acciones || []).filter(function (a) { return !a.hecha; }).length;
     var activas = (datosActuales.postulaciones || []).filter(function (p) { return p.columna !== "cerrada"; }).length;
     document.getElementById("hud").innerHTML = "Pueblo de " + esc(datosActuales.persona || "la búsqueda") +
-      " · " + activas + " postulaciones activas · <b>" + pend + "</b> pendientes" + (modoEjemplo ? " · <i>prueba</i>" : "");
+      " · " + activas + " postulaciones activas · <b>" + pend + "</b> pendientes" +
+      ({ fiestas: " · 🎄", carnaval: " · 🎭", primavera: " · 🌸" }[temaActivo()] || "") + (modoEjemplo ? " · <i>prueba</i>" : "");
   }
   function actualizarAyuda() {
-    document.getElementById("ayuda").innerHTML = "← ↑ → ↓ moverse · A mirar · Enter prioridades e ir a casa · <span class=\"m\">M minimapa</span>" +
+    document.getElementById("ayuda").innerHTML = "← ↑ → ↓ moverse · A mirar · Enter prioridades e ir a casa · <span class=\"m\">M minimapa</span> · F foto" +
       (escena === "casa" || (escena === "hogar" && mapa.piso === 1) ? " · ↓ por la puerta: salir" : escena === "hogar" ? " · la escalera baja" : "");
   }
 
@@ -2197,7 +2685,12 @@
     if (o.clave === "musica") { if (config.musica) prenderMusica(); else apagarMusica(); }
     if (o.clave === "velocidad" && config.velocidad === 1) bici = { x: pueblo.mapa.miCasa.bici.x, y: pueblo.mapa.miCasa.bici.y };
     if (o.clave === "velocidad" && config.velocidad === 2 && !bici) bici = { x: pueblo.mapa.miCasa.bici.x, y: pueblo.mapa.miCasa.bici.y };
-    if (o.clave === "dia" && escena === "hogar") capaFija = dibujarCapa(mapa);
+    if (["tema", "nieve", "estaciones", "hemisferio"].indexOf(o.clave) >= 0) {
+      armarTodoElPueblo();
+      if (escena === "pueblo") { mapa = pueblo.mapa; capaFija = pueblo.capa; }
+    }
+    if (escena === "hogar") capaFija = dibujarCapa(mapa);
+    if (o.clave === "mascota") ubicarMascota();
     sonar([587], "square", 0.05);
     pintarDialogo();
   }
@@ -2272,7 +2765,9 @@
     if (k === "m") { config.minimapa = !config.minimapa; guardarConfig(); return; }
     if (k === "a" || k === "enter" || k === " ") {
       if (it && it.tipo === "irCasa") return irACasa();
-      if ((dlg.tipo === "prioridades" || dlg.tipo === "calendario") && it) return irA(it.a);
+      if (it && it.tipo === "foto") { cerrar(); return sacarFoto(); }
+      if (it && it.tipo === "pescarOtra") return abrirPesca();
+      if ((dlg.tipo === "prioridades" || dlg.tipo === "calendario") && it && it.tipo === "accion") return irA(it.a);
       if (dlg.tipo === "cosa" && dlg.cosa.tipo === "casa" && dlg.cosa.ent.zona === "cerrada") {
         var cerrada = dlg.cosa.ent; cerrar();
         return bajarseYEntrar(function () { entrar(cerrada); });
@@ -2293,6 +2788,7 @@
     if (ev.ctrlKey || ev.metaKey || ev.altKey || !mapa) return;
     if (primerGesto) { primerGesto = false; if (config.musica) prenderMusica(); } // el navegador pide un gesto antes de sonar
     var k = ev.key.toLowerCase();
+    ultimoMovimiento = performance.now();
     if (enTransicion) { ev.preventDefault(); return; }
     if (dialogoAbierto) { if (!ev.repeat || DIRS[ev.key]) teclaEnDialogo(ev, k); else ev.preventDefault(); return; }
     if (DIRS[ev.key]) {
@@ -2306,6 +2802,7 @@
     if (k === "m") { ev.preventDefault(); config.minimapa = !config.minimapa; guardarConfig(); sonar([523], "square", 0.05); return; }
     if (k === "enter") { ev.preventDefault(); if (!pj.mueve || pj.ruta) { pj.ruta = null; pj.alLlegar = null; abrirLista("prioridades", 0); } return; }
     if (k === "a" || k === " ") { ev.preventDefault(); if (!pj.mueve) mirar(); return; }
+    if (k === "f") { ev.preventDefault(); sacarFoto(); return; }
     if (k === "s" || k === "d") { ev.preventDefault(); nada(); }
   });
   addEventListener("keyup", function (ev) {
@@ -2321,9 +2818,9 @@
     var nuevo = !config.avatar;
     prepararFiguras();
     if (nuevo) guardarConfig(); // el personaje inicial (al azar o desde la foto) queda elegido
-    datosActuales = datos;
+    datosActuales = datos; firmaDatos = JSON.stringify(datos);
     revisarRopaGanada();
-    armarTodoElPueblo();
+    armarTodoElPueblo(); // las figuritas se revisan cuando llegan las prácticas, así la primera vez no avisa de más
     mapa = pueblo.mapa; capaFija = pueblo.capa;
     if (config.velocidad === 1) bici = { x: mapa.miCasa.bici.x, y: mapa.miCasa.bici.y };
     var pos = config.pos;

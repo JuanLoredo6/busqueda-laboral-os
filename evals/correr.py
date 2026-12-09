@@ -42,7 +42,7 @@ DEL_SISTEMA = ["CLAUDE.md", ".claude/skills", ".claude/settings.json", "plantill
 CARPETAS_VACIAS = ["cv", "linkedin/sugerencias", "entrevistas", "investigacion"]
 
 SIN_SESION = ("la CLI de Claude no tiene sesión: corré `claude` en una terminal y entrá con /login, "
-              "o definí ANTHROPIC_API_KEY")
+              "o definí CLAUDE_CODE_OAUTH_TOKEN (sale de `claude setup-token`, usa tu plan) o ANTHROPIC_API_KEY")
 
 HERRAMIENTAS_DISPARO =["Skill", "Read", "Glob", "Grep"]
 HERRAMIENTAS_COMPORTAMIENTO = ["Skill", "Read", "Glob", "Grep", "Write", "Edit"]
