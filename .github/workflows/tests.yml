@@ -1,0 +1,32 @@
+# Tests del código que escribe tus datos: tablero/validar.py y tablero/servidor.py.
+# No usan modelo ni secretos: corren gratis en cada pull request y en cada push a main que los toque.
+name: tests
+
+on:
+  pull_request:
+    paths:
+      - "tablero/**"
+      - "tests/**"
+      - ".github/workflows/tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tablero/**"
+      - "tests/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unittest:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests -v

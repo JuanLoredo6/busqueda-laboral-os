@@ -1,6 +1,8 @@
 # Evals del sistema: corren solo cuando cambia algo que afecta cómo se comporta Claude.
 # El autotest de los controles no usa modelo y corre siempre.
-# Los casos con modelo corren si el repo tiene el secreto ANTHROPIC_API_KEY; si no, se saltean.
+# Los casos con modelo corren si el repo tiene uno de estos secretos; si no, se saltean:
+#   CLAUDE_CODE_OAUTH_TOKEN  el token de tu suscripción (Pro o Max), sale de `claude setup-token`. Usa tu plan, sin créditos aparte.
+#   ANTHROPIC_API_KEY        una clave de la API (se paga aparte).
 name: evals
 
 on:
@@ -31,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,17 +42,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Sin clave, no hay casos con modelo
-        if: env.ANTHROPIC_API_KEY == ''
-        run: echo "El repo no tiene el secreto ANTHROPIC_API_KEY. Se saltean los casos con modelo."
+      - name: Sin token ni clave, no hay casos con modelo
+        if: env.ANTHROPIC_API_KEY == '' && env.CLAUDE_CODE_OAUTH_TOKEN == ''
+        run: echo "El repo no tiene el secreto CLAUDE_CODE_OAUTH_TOKEN (ni ANTHROPIC_API_KEY). Se saltean los casos con modelo."
       - name: Instalar Claude Code
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.ANTHROPIC_API_KEY != '' || env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: npm install -g @anthropic-ai/claude-code
       - name: Correr los evals
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.ANTHROPIC_API_KEY != '' || env.CLAUDE_CODE_OAUTH_TOKEN != ''
         run: python evals/correr.py
       - name: Guardar el detalle
-        if: always() && env.ANTHROPIC_API_KEY != ''
+        if: always() && (env.ANTHROPIC_API_KEY != '' || env.CLAUDE_CODE_OAUTH_TOKEN != '')
         uses: actions/upload-artifact@v4
         with:
           name: evals-resultados
