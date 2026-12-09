@@ -12,6 +12,8 @@ Cómo se lleva:
 
 ## Sin publicar
 
+## 0.15.0 — 2026-12-08 · Juegos en el pueblo y tests
+
 ### Nuevo
 
 - Tablero retro, **temas del pueblo**: el cuadro de la planta baja de tu casa elige el tema (según la fecha, sin tema, fiestas, carnaval o primavera), la nieve, las estaciones y el hemisferio. En las fiestas (del 8 de diciembre al 6 de enero) hay arbolito en la plaza, lucecitas en los techos, pan dulce en tu casa y fuegos artificiales en Año Nuevo; la nieve es opcional (Navidad con calor por defecto). En carnaval, banderines y papelitos. Los árboles y el pasto cambian con la estación según el hemisferio, con hojas en otoño y pétalos en primavera.
@@ -29,11 +31,17 @@ Cómo se lleva:
 ### Cambios
 
 - Los evals con modelo corren en GitHub también con `CLAUDE_CODE_OAUTH_TOKEN`, el token de tu suscripción Pro o Max (`claude setup-token`), sin comprar créditos de la API. Paso a paso en `evals/README.md`.
+- `tablero/comun.js`: lo que compartían copiado el kanban, el tablero retro y la práctica (escapar texto, fechas, el orden de las tareas y qué es una entrevista) vive en un solo archivo, que cada página carga antes de su script. `tests/test_comun.py` falla si una página lo vuelve a copiar y prueba el orden con node, si está instalado.
 - El tablero retro vuelve a leer los datos cada 10 segundos, como el kanban: lo que Claude cambia aparece solo.
 - El tablero retro respeta «reducir movimiento» del sistema: sin nieve ni papelitos que se muevan.
 - `CLAUDE.md` deja en tres líneas lo que Claude necesita del tablero retro; el detalle pasa a `tablero/RETRO.md`.
 - `analizar-oferta`: la descripción dice que arma la ficha de la empresa, así «armá la ficha de la empresa» carga el skill.
+- README (español, inglés y portugués): el tablero retro es para computadora; en tablet o celular, el kanban.
 - `tablero/preferencias-retro.json` suma claves opcionales (tema, nieve, estaciones, hemisferio, estilo de música, mascota y los colores de tu club). Los archivos de antes siguen sirviendo tal cual.
+
+### Arreglos
+
+- El tablero retro ordenaba las prioridades distinto que el kanban (primero la prioridad, después la fecha). Ahora los dos ponen arriba lo vencido y lo de hoy y, a igual fecha, la prioridad más alta. El «!» de cada casa sigue tomando el color de su tarea de prioridad más alta.
 
 ## 0.14.0 — 2026-11-26 · El placard del tablero retro
 

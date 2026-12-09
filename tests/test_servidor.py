@@ -227,6 +227,12 @@ class TestHttp(unittest.TestCase):
             with e:
                 return e.code, e.read()
 
+    def test_sirve_comun_js(self):
+        # Las tres páginas lo cargan: sin él, ni el kanban ni el pueblo arrancan.
+        codigo, cuerpo = self.pedir("/comun.js")
+        self.assertEqual(codigo, 200)
+        self.assertIn(b"window.COMUN", cuerpo)
+
     def test_sirve_los_datos(self):
         codigo, cuerpo = self.pedir("/datos.js")
         self.assertEqual(codigo, 200)

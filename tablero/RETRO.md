@@ -2,7 +2,7 @@
 
 `tablero/tablero-retro.html` muestra los datos de `postulaciones/postulaciones.json` como un pueblo en pixel art. Se abre con `abrir-tablero-retro` (`.bat` en Windows, `.command` en Mac), que levanta el servidor local en el puerto 8766. Con `?ejemplo` en la dirección muestra un pueblo de prueba.
 
-Este archivo es para quien mantiene el sistema y para Claude cuando hace falta el detalle. Las reglas que Claude no puede romper están en `CLAUDE.md`.
+El pueblo se usa con el teclado de una computadora; en tablet o celular, el kanban. Este archivo es para quien mantiene el sistema y para Claude cuando hace falta el detalle. Las reglas que Claude no puede romper están en `CLAUDE.md`.
 
 ## Qué lee y qué escribe
 
@@ -12,7 +12,8 @@ Este archivo es para quien mantiene el sistema y para Claude cuando hace falta e
 
 ## El pueblo
 
-- Cada columna es un barrio y cada postulación una casa, por orden alfabético. Un «!» del color de la prioridad marca acciones pendientes. Las cerradas tienen la puerta tapiada: se entra con A.
+- Cada columna es un barrio y cada postulación una casa, por orden alfabético. Un «!» del color de la prioridad más alta marca acciones pendientes.
+- **Prioridades** (Enter) ordena las tareas igual que el kanban: primero lo vencido y lo de hoy, después por fecha y, a igual fecha, por prioridad. El orden vive en `tablero/comun.js`, junto con lo demás que comparten las tres páginas. Las cerradas tienen la puerta tapiada: se entra con A.
 - Adentro de cada casa: la empresa (`empresa.md`), el rol, el encaje, el historial y un escritorio con las tareas y la preparación de la entrevista.
 - **La plaza:** el tablón (tareas sueltas), el buzón (sobre gris, amarillo o rojo según las horas sin sincronizar), el calendario, las mudanzas y la **parada del colectivo**.
 - **El colectivo del correo:** cuando `sync.ultima` cambia mientras el pueblo está abierto, llega a la parada, toca bocina y avisa cuántas novedades esperan en el buzón.
